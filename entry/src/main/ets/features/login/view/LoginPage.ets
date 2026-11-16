@@ -1,8 +1,13 @@
-// 登录/注册页（View 层）：零业务逻辑，全部委托 LoginViewModel
-// 视觉口径：iOS 科技风 —— 分组白卡装字段、行间发丝线、图标走"浅底圆角块 + 主色符号"，主按钮蓝→靛渐变胶囊
-import { CommonConstants } from '@zhititong/common'
+// 登录/注册页（View 层）— 实训 8-4 协作卡 E，按设计稿 P01 手机 sm 还原
+// 【只换外观、不动逻辑】零业务逻辑不变，全部委托 LoginViewModel：
+//   username/password/confirmPwd/isReg/errorMessage/loading 读写、submit()、
+//   session.loggedIn 三入口进主页（aboutToAppear / @Monitor / submit 兜底）与 replacePathByName 原样保留；
+//   登录 ⇄ 注册切换仍由 viewModel.isReg 驱动条件渲染（触点从底部文字改为顶部页签，赋值语句不变）。
+// 视觉口径（P01）：整页背景 bg_login_portrait（backgroundImage，Cover）；Logo ic_app；
+//   用户名/密码/确认密码用 ZtInput（密码框 password:true，错误提示走 errorText）；
+//   主按钮 ZtButton 主要样式通栏，提交中用 loading。
+import { SessionManager, SessionUser, ZtInput, ZtButton, ButtonKind, Typography } from '@zhititong/common'
 import { RouteConstants } from '@zhititong/common'
-import { SessionManager, SessionUser } from '@zhititong/common'
 import { Result } from '@zhititong/common'
 import { LoginResponseModel } from '../model/LoginResponseModel'
 import { LoginViewModel } from '../viewModel/LoginViewModel'
@@ -48,157 +53,119 @@ export struct LoginPage {
     this.pageStack.replacePathByName(RouteConstants.MAIN, null)
   }
 
-  // 字段行左侧的图标块：iOS 设置页口径 —— 主色浅底圆角方块 + 主色系统符号（零素材依赖）
+  /**
+   * 登录 ⇄ 注册页签（P01 分段控件外观）：选中白底胶囊 + 主文字色，未选次文字色；
+   * 切换赋值与原底部文字入口完全一致（isReg 取反 + 清错误提示）
+   */
   @Builder
-  fieldIcon(symbol: string) {
-    Column() {
-      SymbolGlyph($r(symbol))
-        .fontSize(16)
-        .fontColor([CommonConstants.COLOR_PRIMARY])
-    }
-    .width(28)
-    .height(28)
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor(CommonConstants.COLOR_PRIMARY_SOFT)   // 主色浅底
-    .borderRadius(CommonConstants.RADIUS_CHIP)             // 小方块圆角 8
-    .margin({ right: CommonConstants.SPACE_M })            // 与输入文字间距 16
+  segTab(label: string, selected: boolean, onSwitch: () => void) {
+    Text(label)
+      .fontSize(Typography.BODY_STEM)
+      .fontWeight(selected ? FontWeight.Bold : FontWeight.Regular)
+      .fontColor(selected ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
+      .textAlign(TextAlign.Center)
+      .height('100%')
+      .layoutWeight(1)
+      .borderRadius($r('app.float.radius_pill'))
+      .backgroundColor(selected ? $r('app.color.bg_card') : Color.Transparent)
+      .shadow({ radius: selected ? 8 : 0, color: $r('app.color.line_divider'), offsetX: 0, offsetY: selected ? 2 : 0 })
+      .onClick(() => {
+        onSwitch()
+      })
   }
 
   build() {
     NavDestination() {
       Column() {
-        // ===== 上部 Logo 区（iOS：App 图标 + largeTitle + 一行副标题） =====
-        Column() {
-          // 图标直接成"App 图标"，用圆角 20 + 冷色辉光，不再套浅色底框
-          Image($r('app.media.ic_app'))
-            .width(76)
-            .height(76)
-            .borderRadius(20)
-            .objectFit(ImageFit.Cover)
-            .shadow({ radius: 20, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 8 })
+        // ===== 上部品牌区（左对齐，压在背景图上，无卡片底） =====
+        Image($r('app.media.ic_app'))
+          .width(76)
+          .height(76)
+          .borderRadius(20)
+          .objectFit(ImageFit.Cover)
+          .margin({ top: 96 })
 
-          Text(this.viewModel.isReg ? '注册智题通账号' : '欢迎使用智题通')
-            .fontSize(CommonConstants.FONT_TITLE)            // 字号 30 = iOS largeTitle
-            .fontWeight(FontWeight.Bold)
-            .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-            .margin({ top: CommonConstants.SPACE_M })
+        Text('智题通')
+          .fontSize(Typography.DISPLAY)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+          .width('100%')
+          .margin({ top: 20 })
 
-          // 副标题：静态文案，说明产品定位（不涉及任何状态）
-          Text('鸿蒙认证 · 课程刷题 · 在线考试')
-            .fontSize(CommonConstants.FONT_BODY)             // 字号 16 = iOS body
-            .fontColor(CommonConstants.COLOR_TEXT_SUB)
-            .margin({ top: 6 })
+        Text('鸿蒙认证 · 模拟考试')
+          .fontSize(Typography.BODY)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
+          .margin({ top: 6 })
+
+        // ===== 登录 / 注册 分段页签（切换行为 = 原底部文字入口） =====
+        Row({ space: 4 }) {
+          this.segTab('登录', !this.viewModel.isReg, () => {
+            if (this.viewModel.isReg) {
+              this.viewModel.isReg = !this.viewModel.isReg
+              this.viewModel.errorMessage = ''
+            }
+          })
+          this.segTab('注册', this.viewModel.isReg, () => {
+            if (!this.viewModel.isReg) {
+              this.viewModel.isReg = !this.viewModel.isReg
+              this.viewModel.errorMessage = ''
+            }
+          })
         }
         .width('100%')
-        .alignItems(HorizontalAlign.Center)
-        .margin({ top: CommonConstants.SPACE_XL })
+        .height(44)
+        .padding(4)
+        .borderRadius($r('app.float.radius_pill'))
+        .backgroundColor($r('app.color.bg_secondary'))
+        .margin({ top: 36 })
 
-        // ===== 下部表单区 =====
-        // 字段版式（iOS grouped）：外层一张白卡承载所有字段，字段行自身透明无边框，
-        // 行与行之间用发丝线（左端不缩进，因为图标块已经起了内容边界）；
-        // 内部 TextInput 透明无边框，左侧放系统符号图标块（ArkUI 的 TextInput 没有 prefixIcon，只能这样组合）
-        Column() {
-          Row() {
-            this.fieldIcon('sys.symbol.person')
-
-            TextInput({ placeholder: '请输入用户名', text: this.viewModel.username })
-              .fontSize(CommonConstants.FONT_BODY)
-              .backgroundColor(Color.Transparent)            // 底色交给外层白卡，避免双层胶囊
-              .placeholderColor(CommonConstants.COLOR_TEXT_HINT)
-              .layoutWeight(1)                               // 占满图标之外的剩余宽度
-              .onChange((value: string) => {
-                this.viewModel.username = value
-              })
+        // ===== 表单区：ZtInput 独立字段卡（按稿不再套分组白卡） =====
+        ZtInput({
+          text: this.viewModel.username,
+          placeholder: '请输入用户名',
+          icon: $r('app.media.ic_user'),
+          onChange: (value: string) => {
+            this.viewModel.username = value
           }
-          .width('100%')
-          .height(CommonConstants.BTN_HEIGHT)
-          .padding({ left: CommonConstants.SPACE_M, right: CommonConstants.SPACE_M })
-          .alignItems(VerticalAlign.Center)
+        })
+          .margin({ top: 20 })
 
-          Divider()
-            .color(CommonConstants.COLOR_HAIRLINE)           // 发丝线
-            .strokeWidth(1)
-            .margin({ left: CommonConstants.SPACE_M })
-
-          Row() {
-            this.fieldIcon('sys.symbol.lock')
-
-            TextInput({ placeholder: '请输入密码', text: this.viewModel.password })
-              .fontSize(CommonConstants.FONT_BODY)
-              .backgroundColor(Color.Transparent)
-              .placeholderColor(CommonConstants.COLOR_TEXT_HINT)
-              .type(InputType.Password)
-              .layoutWeight(1)
-              .onChange((value: string) => {
-                this.viewModel.password = value
-              })
+        ZtInput({
+          text: this.viewModel.password,
+          placeholder: '请输入密码',
+          icon: $r('app.media.ic_lock'),
+          password: true,
+          // 登录态的错误提示走 errorText（注册态挂在确认密码框下，与 P01 注册画板一致）
+          errorText: this.viewModel.isReg ? '' : this.viewModel.errorMessage,
+          onChange: (value: string) => {
+            this.viewModel.password = value
           }
-          .width('100%')
-          .height(CommonConstants.BTN_HEIGHT)
-          .padding({ left: CommonConstants.SPACE_M, right: CommonConstants.SPACE_M })
-          .alignItems(VerticalAlign.Center)
+        })
+          .margin({ top: 16 })
 
-          // 注册态才出现的确认密码框（条件渲染由 isReg 驱动）
-          if (this.viewModel.isReg) {
-            Divider()
-              .color(CommonConstants.COLOR_HAIRLINE)
-              .strokeWidth(1)
-              .margin({ left: CommonConstants.SPACE_M })
-
-            Row() {
-              this.fieldIcon('sys.symbol.lock')
-
-              TextInput({ placeholder: '请再次输入密码', text: this.viewModel.confirmPwd })
-                .fontSize(CommonConstants.FONT_BODY)
-                .backgroundColor(Color.Transparent)
-                .placeholderColor(CommonConstants.COLOR_TEXT_HINT)
-                .type(InputType.Password)
-                .layoutWeight(1)
-                .onChange((value: string) => {
-                  this.viewModel.confirmPwd = value
-                })
+        // 注册态才出现的确认密码框（条件渲染由 isReg 驱动，逻辑不变）
+        if (this.viewModel.isReg) {
+          ZtInput({
+            text: this.viewModel.confirmPwd,
+            placeholder: '请再次输入密码',
+            icon: $r('app.media.ic_lock'),
+            password: true,
+            errorText: this.viewModel.errorMessage,
+            onChange: (value: string) => {
+              this.viewModel.confirmPwd = value
             }
-            .width('100%')
-            .height(CommonConstants.BTN_HEIGHT)
-            .padding({ left: CommonConstants.SPACE_M, right: CommonConstants.SPACE_M })
-            .alignItems(VerticalAlign.Center)
-          }
-        }
-        .width('90%')
-        .backgroundColor(CommonConstants.COLOR_BG_CARD)      // 分组白卡
-        .borderRadius(CommonConstants.RADIUS_CARD)           // 圆角 16
-        .clip(true)                                          // 发丝线不溢出圆角
-        .padding({ top: CommonConstants.SPACE_XS, bottom: CommonConstants.SPACE_XS })
-        .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
-        .margin({ top: CommonConstants.SPACE_XL })
-
-        // 错误提示区（errorMessage 非空才渲染）
-        if (this.viewModel.errorMessage !== '') {
-          Text(this.viewModel.errorMessage)
-            .fontSize(CommonConstants.FONT_CAPTION)
-            .fontColor(CommonConstants.COLOR_ERROR)
-            .width('90%')
-            .margin({ top: CommonConstants.SPACE_M })
-        }
-
-        // 登录/注册主按钮：iOS 科技风的蓝→靛对角渐变胶囊（与交卷/重刷按钮同一套渐变令牌）
-        Button(this.viewModel.loading
-          ? '请稍候...'
-          : (this.viewModel.isReg ? '注册' : '登录'))
-          .type(ButtonType.Capsule)
-          .width('90%')
-          .height(CommonConstants.BTN_HEIGHT)
-          .linearGradient({
-            angle: 135,
-            colors: [[CommonConstants.GRADIENT_START, 0], [CommonConstants.GRADIENT_END, 1]]
           })
-          .fontColor($r('app.color.text_on_primary'))
-          .fontSize(CommonConstants.FONT_BODY)
-          .fontWeight(FontWeight.Medium)
-          .shadow({ radius: 16, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 6 })
-          .margin({ top: CommonConstants.SPACE_L })
-          .enabled(!this.viewModel.loading)
-          .onClick(async () => {
+            .margin({ top: 16 })
+        }
+
+        // 主按钮：ZtButton 主要样式通栏；提交中 loading；submit 与兜底跳转逻辑不变
+        ZtButton({
+          text: this.viewModel.isReg ? '注册并登录' : '登录',
+          kind: ButtonKind.PRIMARY,
+          fullWidth: true,
+          loading: this.viewModel.loading,
+          onTap: async () => {
             // View 不做业务判断，只转发事件、消费结果。
             // 正常路径：submit 内部 SessionManager.save() 点亮 session.loggedIn，
             //          @Monitor 应声跳转；这里这一句是给"灯本来就亮着"的场景兜底。
@@ -207,29 +174,28 @@ export struct LoginPage {
             if (result.ok) {
               this.tryEnterMain()
             }
-          })
+          }
+        })
+          .margin({ top: 28 })
 
-        // 登录/注册切换（iOS footer 文案口径：灰字说明 + 主色动作词）
-        Row({ space: 4 }) {
-          Text(this.viewModel.isReg ? '已有账号？' : '没有账号？')
-            .fontSize(CommonConstants.FONT_CAPTION)
-            .fontColor(CommonConstants.COLOR_TEXT_SUB)
-          Text(this.viewModel.isReg ? '返回登录' : '立即注册')
-            .fontSize(CommonConstants.FONT_CAPTION)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(CommonConstants.COLOR_PRIMARY)
-            .onClick(() => {
-              this.viewModel.isReg = !this.viewModel.isReg
-              this.viewModel.errorMessage = ''
-            })
-        }
-        .margin({ top: CommonConstants.SPACE_L })
+        Blank()
+
+        // ===== 底部提示（P01 静态文案；切换入口已上移到分段页签） =====
+        Text(this.viewModel.isReg ? '已有账号？点上方“登录”切换' : '还没有账号？点上方“注册”创建')
+          .fontSize(Typography.BODY_SMALL)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
+          .textAlign(TextAlign.Center)
+          .margin({ bottom: 24 })
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(CommonConstants.COLOR_BG_PAGE)
+      .padding({ left: 24, right: 24 })
+      .alignItems(HorizontalAlign.Start)
       .justifyContent(FlexAlign.Start)
-      .alignItems(HorizontalAlign.Center)
+      // 整页背景图（统一约束第 4 条：铺满背景用 backgroundImage，不叠 Image）
+      .backgroundImage($r('app.media.bg_login_portrait'))
+      .backgroundImageSize(ImageSize.Cover)
     }
     .hideTitleBar(true)
   }
