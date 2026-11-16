@@ -20,35 +20,66 @@ import { AttemptRecordPage } from './AttemptRecordPage'
 import { CertificatePage } from './CertificatePage'
 
 // ===== 设置条目子组件 =====
-// 作用：渲染一行设置项，左边是标题，右边是箭头 >
+// 作用：渲染一行设置项，左边是图标块 + 标题，右边是箭头 >
 // 注意：没有 export，只能在 MinePage.ets 内部使用；点击回调由父组件注入（导航不在子组件里做）
+// 版式（iOS 科技风）：图标走 iOS 设置页口径的"纯色圆角块 + 白符号"，每行按语义给不同色（父层传入，本组件不做判定）；
+// 行顶画发丝线（左端缩进到文字起笔处），分组白卡由父层给
 @ComponentV2
 struct SettingItem {
   // @Param：父组件传入的标题文字
   @Param title: string = ''
+  // 行首图标资源标识（如 'sys.symbol.star'）；传空串则该行不渲染图标块
+  @Param icon: string = ''
+  // 行首图标块底色：由父组件按语义指定，纯展示参数
+  @Param iconColor: ResourceColor = CommonConstants.COLOR_PRIMARY
   // @Event：点击回调（父组件决定跳哪里；未传则此行仅作展示）
   @Event onTap: () => void = () => {}
 
   build() {
-    // 一行：标题 + 空白 + 箭头
-    Row() {
-      Text(this.title)
-        .fontSize(CommonConstants.FONT_BODY)            // 字号 16
-        .fontColor(CommonConstants.COLOR_TEXT_MAIN)      // 主文本色 #333
+    Column() {
+      // 行顶发丝线，左端缩进 56（行内边距 16 + 图标块 28 + 间距 12）
+      Divider()
+        .color(CommonConstants.COLOR_HAIRLINE)
+        .strokeWidth(1)
+        .margin({ left: 56 })
 
-      Blank()   // Blank 自动填充剩余空间，把 > 推到最右边
+      // 一行：图标块 + 标题 + 空白 + 箭头 >
+      Row() {
+        // 图标走系统符号库，不需要额外素材
+        if (this.icon !== '') {
+          Column() {
+            SymbolGlyph($r(this.icon))
+              .fontSize(16)
+              .fontColor([CommonConstants.COLOR_TEXT_ON_DARK]) // 白符号压在色块上（iOS 设置页口径）
+          }
+          .width(28)
+          .height(28)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(this.iconColor)                     // 每行一个语义色，不再全站同一个渐变
+          .borderRadius(CommonConstants.RADIUS_CHIP)           // 小方块圆角 8
+          .margin({ right: CommonConstants.SPACE_XS + 4 })     // 与标题间距 12
+        }
 
-      Text('>')
-        .fontSize(CommonConstants.FONT_BODY)
-        .fontColor(CommonConstants.COLOR_TEXT_HINT)      // 箭头灰色 #999
+        Text(this.title)
+          .fontSize(CommonConstants.FONT_BODY)
+          .fontWeight(FontWeight.Medium)                       // 行标题中等字重，与右侧灰色元信息拉开对比
+          .fontColor(CommonConstants.COLOR_TEXT_MAIN)        // 主文本色
+
+        Blank()   // Blank 自动填充剩余空间，把箭头推到最右边
+
+        SymbolGlyph($r('sys.symbol.chevron_right'))
+          .fontSize(16)
+          .fontColor([CommonConstants.COLOR_TEXT_HINT])      // 箭头灰色
+      }
+      .width('100%')
+      .height(CommonConstants.BTN_HEIGHT)                  // 行高 50
+      .padding({ left: CommonConstants.SPACE_M, right: CommonConstants.SPACE_M }) // 左右内边距 16
+      .alignItems(VerticalAlign.Center)                    // 垂直居中
+      .onClick(() => {
+        this.onTap()
+      })
     }
     .width('100%')
-    .height(CommonConstants.BTN_HEIGHT)                  // 行高 50
-    .padding({ left: CommonConstants.SPACE_M, right: CommonConstants.SPACE_M }) // 左右内边距 16
-    .alignItems(VerticalAlign.Center)                    // 垂直居中
-    .onClick(() => {
-      this.onTap()
-    })
   }
 }
 
@@ -134,25 +165,40 @@ export struct MinePage {
 
             Text(this.viewModel.user.signature)
               .fontSize(CommonConstants.FONT_CAPTION + this.font.fontSize)   // 基准 14 + 全局偏移
-              .fontColor(CommonConstants.COLOR_TEXT_SUB)   // 次文本色 #666
+              .fontColor(CommonConstants.COLOR_TEXT_SUB)   // 次文本色
               .margin({ top: CommonConstants.SPACE_M })    // 与用户名间距 16
           }
           .alignItems(HorizontalAlign.Start)               // 左对齐
           .margin({ left: CommonConstants.SPACE_M })       // 与头像间距 16
         }
         .width('100%')
-        .backgroundColor(Color.White)                      // 白底卡片
-        .borderRadius(12)                                  // 圆角
-        .padding(CommonConstants.SPACE_M)                  // 内边距 16
-        .alignItems(VerticalAlign.Center)                  // 垂直居中
+        .backgroundColor(CommonConstants.COLOR_BG_CARD)        // 白底卡片（iOS 分组卡）
+        .borderRadius(CommonConstants.RADIUS_CARD)             // 圆角 16
+        .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
+        .padding(CommonConstants.SPACE_M)                      // 内边距 16
+        .alignItems(VerticalAlign.Center)                      // 垂直居中
 
         // ===== 设置功能列表 =====
         Column() {
           // 「字号大小」：五档下拉，选择后写入全局状态（用户名/签名即时缩放）
           // 本行字号固定：设置行自身不参与缩放
           Row() {
+            // 图标块与下方 SettingItem 同款：纯色圆角块 + 白符号（本行取靛色）
+            Column() {
+              SymbolGlyph($r('sys.symbol.textformat'))
+                .fontSize(16)
+                .fontColor([CommonConstants.COLOR_TEXT_ON_DARK])
+            }
+            .width(28)
+            .height(28)
+            .justifyContent(FlexAlign.Center)
+            .backgroundColor(CommonConstants.COLOR_ACCENT_INDIGO)
+            .borderRadius(CommonConstants.RADIUS_CHIP)
+            .margin({ right: CommonConstants.SPACE_XS + 4 })
+
             Text('字号大小')
               .fontSize(CommonConstants.FONT_BODY)
+              .fontWeight(FontWeight.Medium)
               .fontColor(CommonConstants.COLOR_TEXT_MAIN)
 
             Blank()
@@ -171,28 +217,35 @@ export struct MinePage {
           .padding({ left: CommonConstants.SPACE_M, right: CommonConstants.SPACE_M })
           .alignItems(VerticalAlign.Center)
 
-          // 调用 SettingItem 子组件，传入不同标题
+          // 调用 SettingItem 子组件，传入不同标题与行首图标
           // 做题记录 / 我的证书：项目4 留到现在的死占位，本任务正式接活（走 mineStack）
-          SettingItem({ title: '我的收藏' })
+          // 每行自带行顶发丝线，所以第一行也画——正好把它和上面的字号行分开
+          // 图标色按 iOS 设置页的语义习惯分配（收藏=橙、记录=蓝、错题=红、证书=绿、关于=灰），纯展示参数
+          SettingItem({ title: '我的收藏', icon: 'sys.symbol.star', iconColor: CommonConstants.COLOR_WARN })
           SettingItem({
             title: '做题记录',
+            icon: 'sys.symbol.list_bullet',
+            iconColor: CommonConstants.COLOR_PRIMARY,
             onTap: () => {
               this.mineStack.pushPathByName(RouteConstants.ATTEMPT_RECORD, null)
             }
           })
-          SettingItem({ title: '错题本' })
+          SettingItem({ title: '错题本', icon: 'sys.symbol.xmark_circle', iconColor: CommonConstants.COLOR_ERROR })
           SettingItem({
             title: '我的证书',
+            icon: 'sys.symbol.medal',
+            iconColor: CommonConstants.COLOR_SUCCESS,
             onTap: () => {
               this.mineStack.pushPathByName(RouteConstants.CERTIFICATE, null)
             }
           })
-          SettingItem({ title: '关于我们' })
+          SettingItem({ title: '关于我们', icon: 'sys.symbol.info_circle', iconColor: CommonConstants.COLOR_TEXT_HINT })
         }
         .width('100%')
-        .backgroundColor(Color.White)
-        .borderRadius(12)
-        .padding(CommonConstants.SPACE_M)
+        .backgroundColor(CommonConstants.COLOR_BG_CARD)        // 分组白卡
+        .borderRadius(CommonConstants.RADIUS_CARD)             // 圆角 16
+        .clip(true)                                            // 发丝线与圆角不打架
+        .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
         .margin({ top: CommonConstants.SPACE_L })          // 与用户卡片间距 24
 
         // ===== 弹性空白 =====
@@ -200,11 +253,16 @@ export struct MinePage {
         Blank()
 
         // ===== 退出登录按钮 =====
+        // iOS 的"破坏性操作"口径：白底 + 红字，不描边、不填充警示色
         Button('退出登录')
-          .width('80%')
-          .backgroundColor(Color.White)                     // 白底
-          .fontColor(CommonConstants.COLOR_ERROR)           // 红色字 #F44336
+          .width('100%')
+          .height(CommonConstants.BTN_HEIGHT)
+          .type(ButtonType.Capsule)
+          .backgroundColor(CommonConstants.COLOR_BG_CARD)   // 白底（iOS 分组卡同款）
+          .fontColor(CommonConstants.COLOR_ERROR)           // 红色字
           .fontSize(CommonConstants.FONT_BODY)
+          .fontWeight(FontWeight.Medium)
+          .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
           .onClick(() => {
             // 先清登录态（内存+运行态立即生效，磁盘异步清理），再清根栈回登录页
             SessionManager.logout()
@@ -214,7 +272,7 @@ export struct MinePage {
       }
       .width('100%')
       .height('100%')                                       // 占满全屏
-      .backgroundColor(CommonConstants.COLOR_BG_PAGE)        // 页面背景 #F5F6FA
+      .backgroundColor(CommonConstants.COLOR_BG_PAGE)        // 页面背景（iOS grouped）
       .padding(CommonConstants.SPACE_M)                      // 整体内边距 16
     }
     .navDestination(this.MineRouter)

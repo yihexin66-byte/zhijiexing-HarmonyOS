@@ -55,8 +55,9 @@ export struct ExamSubjectPage {
     Navigation(this.examStack) {
       Column() {
         // ===== 顶部标题 =====
+        // 与首页同口径：页面级大标题用 FONT_TITLE（iOS largeTitle 30），标题区靠顶
         Text('考试科目')
-          .fontSize(CommonConstants.FONT_SUBTITLE)           // 字号 18
+          .fontSize(CommonConstants.FONT_TITLE)              // 字号 30
           .fontWeight(FontWeight.Bold)                        // 加粗
           .fontColor(CommonConstants.COLOR_TEXT_MAIN)
           .width('100%')
@@ -80,7 +81,7 @@ export struct ExamSubjectPage {
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(CommonConstants.COLOR_BG_PAGE)         // 页面背景 #F5F6FA
+      .backgroundColor(CommonConstants.COLOR_BG_PAGE)         // 页面背景（iOS grouped）
       .padding(CommonConstants.SPACE_M)                       // 整体内边距 16
     }
     .navDestination(this.ExamRouter)

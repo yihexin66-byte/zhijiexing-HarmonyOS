@@ -1,0 +1,16 @@
+{
+  "float": [
+    { "name": "radius_xs",   "value": "4vp" },
+    { "name": "radius_sm",   "value": "8vp" },
+    { "name": "radius_md",   "value": "12vp" },
+    { "name": "radius_card", "value": "16vp" },
+    { "name": "radius_lg",   "value": "20vp" },
+    { "name": "radius_pill", "value": "999vp" },
+    { "name": "space_xs",    "value": "4vp" },
+    { "name": "space_sm",    "value": "8vp" },
+    { "name": "space_md",    "value": "12vp" },
+    { "name": "space_lg",    "value": "16vp" },
+    { "name": "space_xl",    "value": "24vp" },
+    { "name": "space_xxl",   "value": "32vp" }
+  ]
+}

@@ -85,7 +85,7 @@ export class ResultViewModel extends BaseViewModel {
   /**
    * 得分数字颜色（通过绿 / 未通过红）
    */
-  getScoreColor(): string {
+  getScoreColor(): ResourceColor {
     return this.result.passed ? CommonConstants.COLOR_SUCCESS : CommonConstants.COLOR_ERROR
   }
 
@@ -99,7 +99,7 @@ export class ResultViewModel extends BaseViewModel {
   /**
    * 通过标签描边色（与文字同色）
    */
-  getPassedBorderColor(): string {
+  getPassedBorderColor(): ResourceColor {
     return this.getScoreColor()
   }
 
@@ -121,7 +121,7 @@ export class ResultViewModel extends BaseViewModel {
   /**
    * 答题卡格子背景色：未答灰 / 答对绿 / 答错红（展示规则由 ViewModel 决定）
    */
-  getCellColor(answer: AnswerItem): string {
+  getCellColor(answer: AnswerItem): ResourceColor {
     if (!answer.answered) {
       return CommonConstants.COLOR_TEXT_HINT
     }
