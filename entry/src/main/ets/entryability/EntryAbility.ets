@@ -1,7 +1,7 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window, PersistenceV2, AppStorageV2 } from '@kit.ArkUI';
-import { FontSetting, BackgroundMonitor, StateKeys, Logger, PreferencesUtil, SessionManager, setTokenProvider } from '@zhititong/common';
+import { FontSetting, BackgroundMonitor, StateKeys, Logger, PreferencesUtil, SessionManager, setTokenProvider, BreakpointSystem } from '@zhititong/common';
 
 const DOMAIN = 0x0000;
 
@@ -27,6 +27,9 @@ export default class EntryAbility extends UIAbility {
     // Main window is created, set main page for this ability
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
 
+    // 一多：先注册断点，首帧就能拿到正确的 sm / md / lg
+    BreakpointSystem.register(windowStage);
+
     windowStage.loadContent('pages/AppNavigation', (err) => {
       if (err.code) {
         hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
@@ -47,6 +50,8 @@ export default class EntryAbility extends UIAbility {
   onWindowStageDestroy(): void {
     // Main window is destroyed, release UI related resources
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
+    // 一多：注销窗口尺寸监听
+    BreakpointSystem.unregister();
   }
 
   onForeground(): void {

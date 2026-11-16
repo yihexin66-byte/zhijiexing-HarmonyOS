@@ -16,6 +16,7 @@ import attemptRecordViewModelTest from './AttemptRecordViewModel.test'
 import certificateViewModelTest from './CertificateViewModel.test'
 import optionCardTest from './OptionCard.test'
 import countdownTest from './Countdown.test'
+import breakpointTest from './Breakpoint.test'
 
 export default function testsuite() {
   localUnitTest();
@@ -36,4 +37,5 @@ export default function testsuite() {
   certificateViewModelTest()
   optionCardTest()
   countdownTest()
+  breakpointTest()
 }

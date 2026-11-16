@@ -14,6 +14,9 @@ export { CategoryGroup, getRandomPapers, groupByCategory, filterByCategory } fro
 export { formatDuration, formatCountdown } from './src/main/ets/utils/TimeUtils';
 export { questionTypeLabel, submitTypeLabel } from './src/main/ets/utils/ExamUtils';
 export { ValidationResult, ValidationUtil } from './src/main/ets/utils/ValidationUtil';
+// 断点系统（8-2）
+export { Breakpoints, BreakpointState } from './src/main/ets/adaptive/Breakpoint';
+export { BreakpointSystem } from './src/main/ets/adaptive/BreakpointSystem';
 // 全局配置与网络层基础设施（6-1）
 export { AppConfig } from './src/main/ets/config/AppConfig';
 export { RequestConfig, HttpResult, Interceptor } from './src/main/ets/network/types';
