@@ -1,18 +1,22 @@
-// 答题结果页（View 层）：结果卡 + 证书提示条 + 答题卡 + 底部按钮组
+// 答题结果页（View 层）— 实训 8-4 协作卡 F，按设计稿 P08 通过/未通过两画板还原
 //
-// 【分层职责（View 层）】
-//   零业务判断：结果数据、得分颜色、通过标签、说明行文案、答题卡格子颜色
-//   全部来自 ResultViewModel，View 只取值渲染（无三元业务判断）；
-//   导航留在本层："重新刷题" pop 弹回答题页。
-import { CommonConstants } from '@zhititong/common'
-import { RouteConstants } from '@zhititong/common'
-import { AnswerItem } from '@zhititong/common'
-import { AnswerCell } from './AnswerCell'
+// 【只换外观、不动逻辑】
+//   结果数据仍全部来自 ResultViewModel：loadResult 时机（onReady 取场次号）不变、
+//   getPassedLabel/showCertificate 文案与开关沿用；"查看逐题解析"带场次号 push 根栈、
+//   "重新刷题" pop 回答题页的导航写法原样保留（按钮换成 ZtButton，onClick 内容一字未动）。
+//   元素一律使用 common 组件：TitleBar（返回态）、ZtTag、ZtButton、AnswerCardCell（CORRECT/WRONG）。
+//   通过/未通过分别用 badge_pass / badge_fail；得分按稿取色（通过主色蓝 / 未通过红）。
+//   AI 助教入口：工程主线无 AssistantEntry（项目7 功能未在本线），按稿渲染为纯展示虚位占位。
+//   AnswerCell.ets 不再引用（不删除）。
+import { RouteConstants, AnswerItem, TitleBar, ZtTag, TagTone, ZtButton, ButtonKind, Typography,
+  formatDuration, submitTypeLabel, BackgroundMonitor, StateKeys, AnswerCardCell, CellState } from '@zhititong/common'
+import { AppStorageV2 } from '@kit.ArkUI'
 import { ResultViewModel } from '../viewModel/ResultViewModel'
 
-// 本页专用字号：大号得分 48、说明行 12（任务指定，常量库暂无对应档位）
-const FONT_SCORE: number = 48
-const FONT_SMALL: number = 12
+// 结果页答题卡：五列、格子 44（与 AnswerCardCell 固定尺寸一致，行数随题量伸缩）
+const CARD_COLUMNS: number = 5
+const CARD_CELL_SIZE: number = 44
+const CARD_CELL_GAP: number = 10
 
 @ComponentV2
 export struct AnswerResultPage {
@@ -24,182 +28,287 @@ export struct AnswerResultPage {
   // 本场场次号（onReady 取参后留存，供"查看逐题解析"带参跳转）
   @Local attemptId: string = ''
 
+  // 切后台监视器：与 ResultViewModel 连的是同一运行态单例，只读取格数展示（P08 第四列"N 次"）
+  @Local monitor: BackgroundMonitor =
+    AppStorageV2.connect(BackgroundMonitor, StateKeys.BACKGROUND_MONITOR, () => new BackgroundMonitor())!
+
+  // onReady 拿到的路由上下文：TitleBar 返回用它的栈 pop（原页面隐藏标题栏无返回，按稿补返回入口，行为同系统返回）
+  private navCtx: NavDestinationContext | undefined = undefined
+
+  /**
+   * 答题卡格子状态映射（展示态换算，判定源与 ViewModel getCellColor 同字段）：
+   * 未答 UNANSWERED / 答对 CORRECT / 答错 WRONG
+   */
+  private cellState(answer: AnswerItem): CellState {
+    if (!answer.answered) {
+      return CellState.UNANSWERED
+    }
+    return answer.correct ? CellState.CORRECT : CellState.WRONG
+  }
+
+  /**
+   * 答对题数（P08 画板"答对 30 / 35"摘要，纯展示统计）
+   */
+  private correctCount(): number {
+    return this.viewModel.result.answers.filter((answer: AnswerItem) => answer.correct).length
+  }
+
+  /**
+   * 网格高度按行数伸缩：写死单行高会把 30~35 题的后面几行切掉
+   */
+  private gridHeight(): number {
+    const rows: number = Math.ceil(this.viewModel.result.answers.length / CARD_COLUMNS)
+    return (rows > 0 ? rows : 1) * (CARD_CELL_SIZE + CARD_CELL_GAP)
+  }
+
   build() {
     NavDestination() {
       Column() {
-        // ========== 上方内容区（占满剩余空间，把按钮压到底部） ==========
-        Column({ space: CommonConstants.SPACE_L }) {
-          // ----- 结果卡：得分（左）+ 通过标签（右）+ 及格线/用时/交卷方式 + 分割线 + 切屏说明 -----
-          Column() {
-            Row() {
-              // 得分与"分"字底部对齐
-              Row({ space: 4 }) {
-                Text(`${this.viewModel.result.score}`)
-                  .fontSize(FONT_SCORE)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(this.viewModel.getScoreColor())
-
-                Text('分')
-                  .fontSize(CommonConstants.FONT_CAPTION)
-                  .fontColor(CommonConstants.COLOR_TEXT_HINT)
-              }
-              .alignItems(VerticalAlign.Bottom)
-
-              Blank()
-
-              // 通过标签：中性浅底 + 同色系描边与文字（底色/描边/文字三样都由 ViewModel 给色，View 不判通过与否）
-              Text(this.viewModel.getPassedLabel())
-                .fontSize(CommonConstants.FONT_CAPTION)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.viewModel.getScoreColor())
-                .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
-                .borderWidth(1)
-                .borderColor(this.viewModel.getPassedBorderColor())
-                .borderRadius(CommonConstants.RADIUS_CHIP)
-                .padding({ left: 12, right: 12, top: 4, bottom: 4 })
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
-
-            Text(this.viewModel.getSummaryText())
-              .fontSize(FONT_SMALL)
-              .fontColor(CommonConstants.COLOR_TEXT_SUB)
-              .width('100%')
-              .margin({ top: CommonConstants.SPACE_M })
-
-            // 1vp 分割线：把"成绩"与"行为记录"分开（纯装饰，无逻辑）
-            Divider()
-              .color(CommonConstants.COLOR_DIVIDER)
-              .strokeWidth(1)
-              .margin({ top: CommonConstants.SPACE_M })
-
-            // 切后台防作弊：本场切出次数（交卷时定格，文案由 ViewModel 派生）
-            Row({ space: 6 }) {
-              SymbolGlyph($r('sys.symbol.exclamationmark_circle'))
-                .fontSize(16)
-                .fontColor([CommonConstants.COLOR_WARN])
-
-              Text(this.viewModel.getSwitchCountText())
-                .fontSize(FONT_SMALL)
-                .fontColor(CommonConstants.COLOR_TEXT_SUB)
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
-            .margin({ top: CommonConstants.SPACE_M })
+        TitleBar({
+          title: '考试成绩',
+          showBack: true,
+          onBack: () => {
+            this.navCtx?.pathStack.pop()
           }
-          .width('100%')
-          .backgroundColor(CommonConstants.COLOR_BG_CARD)
-          .borderRadius(CommonConstants.RADIUS_CARD)
-          .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
-          .padding(CommonConstants.SPACE_L)
-          .alignItems(HorizontalAlign.Start)
+        })
 
-          // ----- 证书提示条：仅通过时显示（静态占位） -----
-          if (this.viewModel.showCertificate()) {
-            Row({ space: 8 }) {
-              SymbolGlyph($r('sys.symbol.medal'))
-                .fontSize(20)
-                .fontColor([CommonConstants.COLOR_SUCCESS])
+        // ========== 上方内容区 ==========
+        Scroll() {
+          Column({ space: 16 }) {
+            // ----- 结果卡：得分 + 徽章 + 通过标签，四列统计 -----
+            Column({ space: 12 }) {
+              Row() {
+                Column({ space: 8 }) {
+                  Row({ space: 4 }) {
+                    Text(`${this.viewModel.result.score}`)
+                      .fontSize(Typography.NUMBER_LARGE)
+                      .fontWeight(FontWeight.Bold)
+                      // 按 P08 画板取色：通过主色蓝 / 未通过红
+                      .fontColor(this.viewModel.result.passed
+                        ? $r('app.color.brand_primary') : $r('app.color.status_error'))
+                    Text('分')
+                      .fontSize(Typography.BODY_SMALL)
+                      .fontColor($r('app.color.text_secondary'))
+                  }
+                  .alignItems(VerticalAlign.Bottom)
 
-              Text('已生成电子证书，可在个人中心查看')
-                .fontSize(CommonConstants.FONT_CAPTION)
-                .fontColor(CommonConstants.COLOR_SUCCESS)
-                .layoutWeight(1)
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
-            .backgroundColor(CommonConstants.COLOR_SUCCESS_SOFT)
-            .borderRadius(CommonConstants.RADIUS_CELL)
-            .padding(CommonConstants.SPACE_M)
-          }
-
-          // ----- 答题卡区：标题 + 六列格子 -----
-          Column({ space: CommonConstants.SPACE_M }) {
-            Row() {
-              Text('答题卡')
-                .fontSize(CommonConstants.FONT_SUBTITLE)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-
-              Blank()
-
-              // 题量说明：直接取答题卡数组长度，不引入新判断
-              Text(`共 ${this.viewModel.result.answers.length} 题`)
-                .fontSize(CommonConstants.FONT_CAPTION)
-                .fontColor(CommonConstants.COLOR_TEXT_HINT)
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
-
-            // 六列一行，行数随题量伸缩（真实卷 35 题 = 6 行，不能写死单行高）
-            Grid() {
-              ForEach(this.viewModel.result.answers, (answer: AnswerItem, index: number) => {
-                GridItem() {
-                  AnswerCell({
-                    index: index,
-                    color: this.viewModel.getCellColor(answer)
+                  ZtTag({
+                    text: this.viewModel.getPassedLabel(),
+                    tone: this.viewModel.result.passed ? TagTone.GREEN : TagTone.RED
                   })
                 }
-              }, (answer: AnswerItem) => answer.questionId)
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+
+                // 通过 / 未通过徽章位图
+                Image(this.viewModel.result.passed
+                  ? $r('app.media.badge_pass') : $r('app.media.badge_fail'))
+                  .width(88)
+                  .height(88)
+                  .objectFit(ImageFit.Contain)
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Top)
+
+              Divider().strokeWidth(0.5).color($r('app.color.line_divider'))
+
+              // 四列统计：及格线 / 用时 / 交卷方式 / 切屏
+              Row() {
+                Column({ space: 4 }) {
+                  Text(`${this.viewModel.result.passScore}`)
+                    .fontSize(Typography.TITLE_2)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('及格线').fontSize(Typography.CAPTION).fontColor($r('app.color.text_tertiary'))
+                }
+                .layoutWeight(1).alignItems(HorizontalAlign.Start)
+
+                Column({ space: 4 }) {
+                  Text(formatDuration(this.viewModel.result.usedTime))
+                    .fontSize(Typography.TITLE_2)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('用时').fontSize(Typography.CAPTION).fontColor($r('app.color.text_tertiary'))
+                }
+                .layoutWeight(1).alignItems(HorizontalAlign.Start)
+
+                Column({ space: 4 }) {
+                  Text(submitTypeLabel(this.viewModel.result.submitType))
+                    .fontSize(Typography.TITLE_2)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('交卷方式').fontSize(Typography.CAPTION).fontColor($r('app.color.text_tertiary'))
+                }
+                .layoutWeight(1.2).alignItems(HorizontalAlign.Start)
+
+                Column({ space: 4 }) {
+                  Text(`${this.monitor.count} 次`)
+                    .fontSize(Typography.TITLE_2)
+                    .fontWeight(FontWeight.Bold)
+                    // 按稿：切屏 0 次常规色，>0 红
+                    .fontColor(this.monitor.count > 0
+                      ? $r('app.color.status_error') : $r('app.color.text_primary'))
+                  Text('切屏').fontSize(Typography.CAPTION).fontColor($r('app.color.text_tertiary'))
+                }
+                .layoutWeight(1).alignItems(HorizontalAlign.End)
+              }
+              .width('100%')
             }
-            .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr')
             .width('100%')
-            .height(this.viewModel.getCardGridHeight())
+            .padding(16)
+            .alignItems(HorizontalAlign.Start)
+            .backgroundColor($r('app.color.bg_card'))
+            .borderRadius($r('app.float.radius_card'))
+
+            // ----- 提示条：通过=绿（证书已生成，showCertificate 开关不变）；未通过=橙（差距提醒） -----
+            if (this.viewModel.showCertificate()) {
+              Row({ space: 10 }) {
+                Image($r('app.media.ic_award'))
+                  .width(22)
+                  .height(22)
+                  .fillColor($r('app.color.status_success'))
+                Text('电子证书已生成，可在“我的 › 我的证书”查看')
+                  .fontSize(Typography.BODY_SMALL)
+                  .fontColor($r('app.color.status_success'))
+                  .layoutWeight(1)
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+              .padding(14)
+              .backgroundColor($r('app.color.status_success_soft'))
+              .borderRadius($r('app.float.radius_md'))
+            } else {
+              Row({ space: 10 }) {
+                Image($r('app.media.ic_info'))
+                  .width(22)
+                  .height(22)
+                  .fillColor($r('app.color.status_warning'))
+                Text(`距离及格还差 ${this.viewModel.result.passScore - this.viewModel.result.score} 分，先看看错题解析再来一次`)
+                  .fontSize(Typography.BODY_SMALL)
+                  .fontColor($r('app.color.status_warning'))
+                  .layoutWeight(1)
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+              .padding(14)
+              .backgroundColor($r('app.color.status_warning_soft'))
+              .borderRadius($r('app.float.radius_md'))
+            }
+
+            // ----- AI 助教占位（工程无 AssistantEntry，按稿纯展示） -----
+            Row({ space: 12 }) {
+              Text('对结果有疑问？')
+                .fontSize(Typography.BODY)
+                .fontColor($r('app.color.text_secondary'))
+                .layoutWeight(1)
+              Text('AI 助教 · 系统组件')
+                .fontSize(Typography.BODY_SMALL)
+                .fontColor($r('app.color.brand_primary'))
+                .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+                .borderRadius($r('app.float.radius_pill'))
+                .border({ width: 1, color: $r('app.color.brand_primary'), style: BorderStyle.Dashed })
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
+            // ----- 答题情况：标题 + 图例 + 五列格子 -----
+            Column({ space: 12 }) {
+              Row() {
+                Text('答题情况')
+                  .fontSize(Typography.TITLE_1)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+                Blank()
+                Text(`答对 ${this.correctCount()} / ${this.viewModel.result.answers.length}`)
+                  .fontSize(Typography.BODY_SMALL)
+                  .fontColor($r('app.color.text_secondary'))
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+
+              Row({ space: 6 }) {
+                Column().width(10).height(10).borderRadius(3)
+                  .backgroundColor($r('app.color.status_success'))
+                Text('答对').fontSize(Typography.CAPTION).fontColor($r('app.color.text_secondary'))
+                  .margin({ right: 12 })
+                Column().width(10).height(10).borderRadius(3)
+                  .backgroundColor($r('app.color.status_error'))
+                Text('答错').fontSize(Typography.CAPTION).fontColor($r('app.color.text_secondary'))
+                  .margin({ right: 12 })
+                Column().width(10).height(10).borderRadius(3)
+                  .backgroundColor($r('app.color.bg_secondary'))
+                Text('未答').fontSize(Typography.CAPTION).fontColor($r('app.color.text_secondary'))
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+
+              Grid() {
+                ForEach(this.viewModel.result.answers, (answer: AnswerItem, index: number) => {
+                  GridItem() {
+                    AnswerCardCell({
+                      index: index + 1,
+                      state: this.cellState(answer)
+                    })
+                  }
+                }, (answer: AnswerItem) => answer.questionId)
+              }
+              .columnsTemplate('1fr 1fr 1fr 1fr 1fr')
+              .rowsGap(CARD_CELL_GAP)
+              .columnsGap(CARD_CELL_GAP)
+              .width('100%')
+              .height(this.gridHeight())
+              .enableScrollInteraction(false)
+            }
+            .width('100%')
+            .padding(16)
+            .alignItems(HorizontalAlign.Start)
+            .backgroundColor($r('app.color.bg_card'))
+            .borderRadius($r('app.float.radius_card'))
           }
           .width('100%')
-          .backgroundColor(CommonConstants.COLOR_BG_CARD)
-          .borderRadius(CommonConstants.RADIUS_CARD)
-          .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
-          .padding(CommonConstants.SPACE_M)
+          .padding({ left: 16, right: 16, bottom: 16 })
+          .constraintSize({ minHeight: '100%' })
+          .alignItems(HorizontalAlign.Start)
         }
         .width('100%')
         .layoutWeight(1)
+        .align(Alignment.Top)
+        .scrollBar(BarState.Off)
 
-        // ========== 底部按钮组行 ==========
-        Row({ space: CommonConstants.SPACE_M }) {
+        // ========== 底部按钮组行（导航逻辑原样保留） ==========
+        Row({ space: 12 }) {
           // 查看逐题解析：带场次号 push 到根栈回顾页
-          // iOS 次级按钮：中性浅底、不描边、主色文字
-          Button('查看逐题解析')
-            .type(ButtonType.Capsule)
-            .layoutWeight(1)
-            .height(CommonConstants.BTN_HEIGHT)
-            .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
-            .fontColor(CommonConstants.COLOR_PRIMARY)
-            .fontSize(CommonConstants.FONT_BODY)
-            .fontWeight(FontWeight.Medium)
-            .onClick(() => {
-              // 导航留在 View 层：携带本场场次号进入逐题回顾
+          ZtButton({
+            text: '查看逐题解析',
+            kind: ButtonKind.SECONDARY,
+            fullWidth: true,
+            onTap: () => {
               this.pageStack.pushPathByName(RouteConstants.REVIEW, this.attemptId)
-            })
-
-          // 重新刷题：渐变主按钮（蓝→靛对角渐变胶囊 + 冷色辉光）
-          Button('重新刷题')
-            .type(ButtonType.Capsule)
+            }
+          })
             .layoutWeight(1)
-            .height(CommonConstants.BTN_HEIGHT)
-            .fontSize(CommonConstants.FONT_BODY)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_on_primary'))
-            .linearGradient({
-              angle: 135,
-              colors: [[CommonConstants.GRADIENT_START, 0], [CommonConstants.GRADIENT_END, 1]]
-            })
-            .shadow({ radius: 16, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 6 })
-            .onClick(() => {
-              // 导航留在 View 层：弹出结果页，回到答题页重新作答
-              // （按记录跳转的完整逻辑项目 6 接入数据后实现）
+
+          // 重新刷题：弹出结果页，回到答题页重新作答（按记录跳转的完整逻辑项目 6 接入数据后实现）
+          ZtButton({
+            text: '重新刷题',
+            kind: ButtonKind.PRIMARY,
+            fullWidth: true,
+            onTap: () => {
               this.pageStack.pop()
-            })
+            }
+          })
+            .layoutWeight(1)
         }
         .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 16 })
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(CommonConstants.COLOR_BG_PAGE)
-      .padding(CommonConstants.SPACE_M)
+      .backgroundColor($r('app.color.bg_page'))
     }
     .hideTitleBar(true)
     .onReady((context: NavDestinationContext) => {
+      this.navCtx = context
       // onReady 取路由参数（交卷时点灯传下来的场次号），按场次号拉真实判分与答题卡
       // SDK 中 NavPathInfo.param 声明为 unknown（ArkTS 禁止 unknown 类型），故按契约强转为 string
       const attemptId = context.pathInfo?.param as string

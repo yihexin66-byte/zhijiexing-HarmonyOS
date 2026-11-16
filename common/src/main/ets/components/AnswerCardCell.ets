@@ -54,18 +54,23 @@ export struct AnswerCardCell {
   }
 
   build() {
-    Stack({ alignContent: Alignment.BottomEnd }) {
+    // 数字居中；角旗/角勾/角叉才贴右下角（8-4 走查修复：此前 Stack 全局 BottomEnd 把数字也推到角上）
+    Stack({ alignContent: Alignment.Center }) {
       Text(`${this.index}`)
         .fontSize(Typography.BODY)
         .fontWeight(FontWeight.Medium)
         .fontColor(this.fgColor())
         .textAlign(TextAlign.Center)
       if (this.markIcon() !== undefined) {
-        Image(this.markIcon())
-          .width(10)
-          .height(10)
-          .fillColor(this.fgColor())
-          .margin({ right: 3, bottom: 3 })
+        Stack({ alignContent: Alignment.BottomEnd }) {
+          Image(this.markIcon())
+            .width(10)
+            .height(10)
+            .fillColor(this.fgColor())
+            .margin({ right: 3, bottom: 3 })
+        }
+        .width(44)
+        .height(44)
       }
     }
     .width(44)

@@ -1,125 +1,109 @@
-// 考试记录页（View 层，mine 域内路由页面）
+// 考试记录页（View 层，mine 域内路由页面）— 实训 8-4 协作卡 B，按设计稿 P11 手机 sm 还原
 //
-// 【分层职责（View 层）】
-//   零业务判断：记录数据、得分颜色、交卷方式文案全部来自 AttemptRecordViewModel；
-//   触底加载只转发事件，分页规则（到底不再请求）在 ViewModel。
-import { CommonConstants } from '@zhititong/common'
+// 【只换外观、不动逻辑】
+//   零业务判断不变：记录数据、交卷方式文案全部来自 AttemptRecordViewModel；
+//   触底加载只转发事件（哨兵 onAppear → loadMore），分页规则仍在 ViewModel；
+//   onReady 里 loadFirstPage 的加载时机不变；返回沿用系统 pop（改为 TitleBar 触发同一栈操作）。
+//   元素一律使用 common 组件：TitleBar（返回态）、RecordRow、EmptyState。
+import { TitleBar, RecordRow, EmptyState, EmptyKind, Typography } from '@zhititong/common'
 import { formatDuration } from '@zhititong/common'
 import { AttemptRecord } from '../../exam/service/ExamService'
 import { AttemptRecordViewModel } from '../viewModel/AttemptRecordViewModel'
-
-// 记录卡专用：分数大号字
-const FONT_SCORE: number = 28
 
 @ComponentV2
 export struct AttemptRecordPage {
   @Local viewModel: AttemptRecordViewModel = new AttemptRecordViewModel()
 
+  // onReady 拿到的路由上下文：TitleBar 返回用它的栈 pop，等价于原系统标题栏返回
+  private navCtx: NavDestinationContext | undefined = undefined
+
   build() {
     NavDestination() {
-      if (this.viewModel.records.length === 0) {
-        // ===== 空态 =====
-        Column() {
-          Text(this.viewModel.loading
-            ? '加载中...'
-            : (this.viewModel.errorMessage !== '' ? this.viewModel.errorMessage : '还没有考试记录，快去考一场吧'))
-            .fontSize(CommonConstants.FONT_BODY)
-            .fontColor(CommonConstants.COLOR_TEXT_HINT)
-        }
-        .width('100%')
-        .height('100%')
-        .justifyContent(FlexAlign.Center)
-      } else {
-        // ===== 记录列表（触底加载下一页） =====
-        List({ space: CommonConstants.SPACE_M }) {
-          ForEach(this.viewModel.records, (record: AttemptRecord) => {
-            ListItem() {
-              Column() {
-                Text(record.paperName)
-                  .fontSize(CommonConstants.FONT_BODY)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-                  .lineHeight(22)
-                  .maxLines(2)
-                  .wordBreak(WordBreak.BREAK_WORD)
-                  .width('100%')
+      Column() {
+        TitleBar({
+          title: '考试记录',
+          showBack: true,
+          onBack: () => {
+            this.navCtx?.pathStack.pop()
+          }
+        })
 
-                Row() {
-                  // 分数大号 + 单位小号（取值与取色仍是同一个 getter）
-                  Text() {
-                    Span(`${record.score}`)
-                      .fontSize(FONT_SCORE)
-                      .fontWeight(FontWeight.Bold)
-                      .fontColor(this.viewModel.getScoreColor(record))
-                    Span(' 分')
-                      .fontSize(CommonConstants.FONT_BODY)
-                      .fontColor(CommonConstants.COLOR_TEXT_SUB)
-                  }
-
-                  Blank()
-
-                  // 通过 / 未通过：浅底胶囊，颜色沿用 ViewModel 的得分取色
-                  Text(record.passed ? '通过' : '未通过')
-                    .fontSize(CommonConstants.FONT_CAPTION)
-                    .fontColor(this.viewModel.getScoreColor(record))
-                    .backgroundColor(record.passed
-                      ? CommonConstants.COLOR_SUCCESS_SOFT
-                      : CommonConstants.COLOR_ERROR_SOFT)
-                    .borderRadius(CommonConstants.RADIUS_CHIP)
-                    .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-                }
-                .width('100%')
-                .alignItems(VerticalAlign.Bottom)
-                .margin({ top: CommonConstants.SPACE_XS })
-
-                // 元信息拆两行：之前"开始时间 · 用时 · 交卷方式"三段挤在一行，
-                // 中文按字断行会把"超时自动交/卷"劈成两截，很难看。
-                // 时间单独一行，用时与交卷方式一行（这一行短，实测不再折行）
-                Text(record.startTime)
-                  .fontSize(CommonConstants.FONT_CAPTION)
-                  .fontColor(CommonConstants.COLOR_TEXT_HINT)
-                  .width('100%')
-                  .margin({ top: CommonConstants.SPACE_M })
-
-                Text(`用时 ${formatDuration(record.usedTime)} · ${this.viewModel.getSubmitTypeText(record)}`)
-                  .fontSize(CommonConstants.FONT_CAPTION)
-                  .fontColor(CommonConstants.COLOR_TEXT_SUB)
-                  .width('100%')
-                  .margin({ top: 4 })
+        if (this.viewModel.records.length === 0 && this.viewModel.errorMessage !== '') {
+          // ===== 加载失败：EmptyState LOAD_FAILED，重试调页面原来的加载方法 =====
+          Column() {
+            EmptyState({
+              kind: EmptyKind.LOAD_FAILED,
+              onRetry: () => {
+                this.viewModel.loadFirstPage()
               }
-              .width('100%')
-              .padding(CommonConstants.SPACE_M)
-              .backgroundColor(CommonConstants.COLOR_BG_CARD)
-              .borderRadius(CommonConstants.RADIUS_CARD)
-              .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
-              .alignItems(HorizontalAlign.Start)
-            }
-          }, (record: AttemptRecord) => record.id)
-
-          // 底部哨兵：触底即加载下一页；到底后给出提示
-          ListItem() {
-            Row() {
-              Text(this.viewModel.hasMore ? '加载中...' : `已全部加载（共 ${this.viewModel.total} 条）`)
-                .fontSize(CommonConstants.FONT_CAPTION)
-                .fontColor(CommonConstants.COLOR_TEXT_HINT)
-            }
-            .width('100%')
-            .height(48)
-            .justifyContent(FlexAlign.Center)
-            .onAppear(() => {
-              // 事件只转发：是否真的请求由 ViewModel 的 hasMore 决定
-              this.viewModel.loadMore()
             })
           }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+        } else if (this.viewModel.records.length === 0) {
+          // ===== 空态 / 加载中 =====
+          Column() {
+            EmptyState({
+              kind: this.viewModel.loading ? EmptyKind.LOADING : EmptyKind.NO_RECORD,
+              message: this.viewModel.loading ? '' : '还没有考试记录，去刷一套题吧'
+            })
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+        } else {
+          // ===== 记录列表（触底加载下一页） =====
+          Text(`共 ${this.viewModel.total} 次考试`)
+            .fontSize(Typography.scaled(Typography.BODY_SMALL, 0))
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 4 })
+
+          List({ space: 12 }) {
+            ForEach(this.viewModel.records, (record: AttemptRecord) => {
+              ListItem() {
+                RecordRow({
+                  title: record.paperName,
+                  timeText: record.startTime,
+                  submitTypeText: this.viewModel.getSubmitTypeText(record),
+                  score: record.score,
+                  usedTimeText: formatDuration(record.usedTime),
+                  passed: record.passed
+                })
+              }
+            }, (record: AttemptRecord) => record.id)
+
+            // 底部哨兵：触底即加载下一页；到底后给出提示（写法沿用原页面）
+            ListItem() {
+              Row() {
+                Text(this.viewModel.hasMore ? '加载中...' : `已全部加载（共 ${this.viewModel.total} 条）`)
+                  .fontSize(Typography.CAPTION)
+                  .fontColor($r('app.color.text_tertiary'))
+              }
+              .width('100%')
+              .height(48)
+              .justifyContent(FlexAlign.Center)
+              .onAppear(() => {
+                // 事件只转发：是否真的请求由 ViewModel 的 hasMore 决定
+                this.viewModel.loadMore()
+              })
+            }
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .scrollBar(BarState.Off)
+          .padding({ left: 16, right: 16, top: 12, bottom: 16 })
         }
-        .width('100%')
-        .height('100%')
-        .padding(CommonConstants.SPACE_M)
       }
+      .width('100%')
+      .height('100%')
+      .alignItems(HorizontalAlign.Start)
     }
-    .title('做题记录')
-    .backgroundColor(CommonConstants.COLOR_BG_PAGE)
-    .onReady(() => {
+    .hideTitleBar(true)
+    .backgroundColor($r('app.color.bg_page'))
+    .onReady((ctx: NavDestinationContext) => {
+      this.navCtx = ctx
       this.viewModel.loadFirstPage()
     })
   }
