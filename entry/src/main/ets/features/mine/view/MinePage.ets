@@ -1,90 +1,21 @@
 /**
- * MinePage — 「我的」页面组件（View 层）
+ * MinePage — 「我的」页面（实训 8-4 协作卡 A · 按设计稿 P10 手机 sm 还原）
  *
- * 【作用】
- *   展示用户信息卡片 + 设置功能列表 + 退出登录按钮。
- *   被 MainPage.ets 通过 import 引入，放在 TabContent 中调用。
- *
- * 【分层职责（View 层）】
- *   零业务判断：用户昵称与签名来自 MineViewModel，四个设置项为纯静态展示；
- *   导航留在本层：退出登录操作根栈 pageStack.clear() 回登录页。
- *
- * 【域根结构（必须原样保留）】
- *   Navigation(mineStack) 自持子栈 + MineRouter 域内路由注册（预留）。
+ * 【只换外观、不动逻辑】
+ *   viewModel.loadUserInfo / sessionUser / mineStack push 两条记录与证书路由 /
+ *   退出登录 SessionManager.logout + pageStack.clear / FONT_LEVELS 档位写回，全部原样保留。
+ *   元素一律使用 common 组件：SettingRow、ZtButton（危险样式）；
+ *   字号行由 Select 改为 SettingRow 下拉值态 + bindMenu 五档菜单。
+ *   设计稿无「我的收藏 / 错题本」两行（原为无跳转死占位），按稿移除渲染。
+ *   AI 备考助教：工程主线无 AssistantEntry 组件（项目7 功能未在本线），按稿渲染为纯展示占位。
  */
-import { CommonConstants } from '@zhititong/common'
-import { FontSetting, FONT_LEVELS, FontLevel, StateKeys, SessionManager, SessionUser, RouteConstants } from '@zhititong/common'
+import { FontSetting, FONT_LEVELS, FontLevel, StateKeys, SessionManager, SessionUser, RouteConstants,
+  Typography, SettingRow, ZtButton, ButtonKind } from '@zhititong/common'
 import { PersistenceV2 } from '@kit.ArkUI'
 import { MineViewModel } from '../viewModel/MineViewModel'
 import { AttemptRecordPage } from './AttemptRecordPage'
 import { CertificatePage } from './CertificatePage'
 
-// ===== 设置条目子组件 =====
-// 作用：渲染一行设置项，左边是图标块 + 标题，右边是箭头 >
-// 注意：没有 export，只能在 MinePage.ets 内部使用；点击回调由父组件注入（导航不在子组件里做）
-// 版式（iOS 科技风）：图标走 iOS 设置页口径的"纯色圆角块 + 白符号"，每行按语义给不同色（父层传入，本组件不做判定）；
-// 行顶画发丝线（左端缩进到文字起笔处），分组白卡由父层给
-@ComponentV2
-struct SettingItem {
-  // @Param：父组件传入的标题文字
-  @Param title: string = ''
-  // 行首图标资源标识（如 'sys.symbol.star'）；传空串则该行不渲染图标块
-  @Param icon: string = ''
-  // 行首图标块底色：由父组件按语义指定，纯展示参数
-  @Param iconColor: ResourceColor = CommonConstants.COLOR_PRIMARY
-  // @Event：点击回调（父组件决定跳哪里；未传则此行仅作展示）
-  @Event onTap: () => void = () => {}
-
-  build() {
-    Column() {
-      // 行顶发丝线，左端缩进 56（行内边距 16 + 图标块 28 + 间距 12）
-      Divider()
-        .color(CommonConstants.COLOR_HAIRLINE)
-        .strokeWidth(1)
-        .margin({ left: 56 })
-
-      // 一行：图标块 + 标题 + 空白 + 箭头 >
-      Row() {
-        // 图标走系统符号库，不需要额外素材
-        if (this.icon !== '') {
-          Column() {
-            SymbolGlyph($r(this.icon))
-              .fontSize(16)
-              .fontColor([CommonConstants.COLOR_TEXT_ON_DARK]) // 白符号压在色块上（iOS 设置页口径）
-          }
-          .width(28)
-          .height(28)
-          .justifyContent(FlexAlign.Center)
-          .backgroundColor(this.iconColor)                     // 每行一个语义色，不再全站同一个渐变
-          .borderRadius(CommonConstants.RADIUS_CHIP)           // 小方块圆角 8
-          .margin({ right: CommonConstants.SPACE_XS + 4 })     // 与标题间距 12
-        }
-
-        Text(this.title)
-          .fontSize(CommonConstants.FONT_BODY)
-          .fontWeight(FontWeight.Medium)                       // 行标题中等字重，与右侧灰色元信息拉开对比
-          .fontColor(CommonConstants.COLOR_TEXT_MAIN)        // 主文本色
-
-        Blank()   // Blank 自动填充剩余空间，把箭头推到最右边
-
-        SymbolGlyph($r('sys.symbol.chevron_right'))
-          .fontSize(16)
-          .fontColor([CommonConstants.COLOR_TEXT_HINT])      // 箭头灰色
-      }
-      .width('100%')
-      .height(CommonConstants.BTN_HEIGHT)                  // 行高 50
-      .padding({ left: CommonConstants.SPACE_M, right: CommonConstants.SPACE_M }) // 左右内边距 16
-      .alignItems(VerticalAlign.Center)                    // 垂直居中
-      .onClick(() => {
-        this.onTap()
-      })
-    }
-    .width('100%')
-  }
-}
-
-// ===== 「我的」页面主组件（导出给外部使用）=====
-// export 是必须的！没有它 MainPage 就 import 不到
 @ComponentV2
 export struct MinePage {
   // 三级导航：Mine 域自持子栈（预留）
@@ -101,30 +32,34 @@ export struct MinePage {
   // 当前登录用户（AppStorageV2 运行态；与 SessionManager 是同一个实例）
   @Local sessionUser: SessionUser = SessionManager.getUser()
 
-  // 五档下拉选项：由 FONT_LEVELS 单一数据源派生（value 取档位文案）
-  private fontOptions: SelectOption[] = FONT_LEVELS.map((level: FontLevel): SelectOption => {
-    const option: SelectOption = { value: level.label }
-    return option
-  })
+  // 字号五档菜单的受控显隐（SettingRow 下拉值态点击打开）
+  @Local showFontMenu: boolean = false
 
   /**
-   * 当前字号偏移量对应的档位下标（反查失败回退"标准"档）
+   * 当前档位文案（SettingRow 下拉值态显示）
    */
-  private getLevelIndex(): number {
+  private getFontLevelLabel(): string {
     const index: number = FONT_LEVELS.findIndex((level: FontLevel) => level.size === this.font.fontSize)
     if (index >= 0) {
-      return index
+      return FONT_LEVELS[index].label
     }
     // 找不到匹配：回退到 size 为 0 的"标准"档
     const standard: number = FONT_LEVELS.findIndex((level: FontLevel) => level.size === 0)
-    return standard >= 0 ? standard : 0
+    return FONT_LEVELS[standard >= 0 ? standard : 0].label
   }
 
-  /**
-   * 当前档位文案（Select 收起态显示）
-   */
-  private getLevelLabel(): string {
-    return FONT_LEVELS[this.getLevelIndex()].label
+  // 五档菜单：菜单项来自 FONT_LEVELS，选中写回全局字号偏移
+  @Builder
+  fontMenu() {
+    Menu() {
+      ForEach(FONT_LEVELS, (level: FontLevel) => {
+        MenuItem({ content: level.label })
+          .onClick(() => {
+            this.font.fontSize = level.size
+            this.showFontMenu = false
+          })
+      }, (level: FontLevel) => level.label)
+    }
   }
 
   // Mine 域内路由注册：记录与证书都是"我的"域内页面，push 后保留底部 Tab
@@ -144,136 +79,127 @@ export struct MinePage {
 
   build() {
     Navigation(this.mineStack) {
-      // 整个页面用 Column 纵向排列
-      Column() {
-        // ===== 用户信息卡片 =====
-        // Row 横向：左侧头像 + 右侧用户名/签名
-        Row() {
-          // 左侧：头像（圆形）
-          Image($r('app.media.ic_app'))                    // 引用应用图标
-            .width(60)
-            .height(60)
-            .borderRadius(30)                              // 圆角 30 → 圆形
-            .objectFit(ImageFit.Cover)                     // 裁剪铺满
-
-          // 右侧：用户名 + 个性签名（数据来自 ViewModel）
-          Column() {
+      Column({ space: 16 }) {
+        // ===== 用户信息头：头像 + 用户名 + 签名（无卡片底，直接压在页面背景上） =====
+        Row({ space: 16 }) {
+          Image($r('app.media.avatar_default'))
+            .width(56)
+            .height(56)
+            .borderRadius(28)
+            .objectFit(ImageFit.Cover)
+          Column({ space: 4 }) {
             Text(this.sessionUser.username)
-              .fontSize(CommonConstants.FONT_SUBTITLE + this.font.fontSize)  // 基准 18 + 全局偏移
-              .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-              .fontWeight(FontWeight.Bold)                 // 加粗
-
+              .fontSize(Typography.scaled(Typography.TITLE_1, this.font.fontSize))
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
             Text(this.viewModel.user.signature)
-              .fontSize(CommonConstants.FONT_CAPTION + this.font.fontSize)   // 基准 14 + 全局偏移
-              .fontColor(CommonConstants.COLOR_TEXT_SUB)   // 次文本色
-              .margin({ top: CommonConstants.SPACE_M })    // 与用户名间距 16
+              .fontSize(Typography.scaled(Typography.BODY, this.font.fontSize))
+              .fontColor($r('app.color.text_secondary'))
           }
-          .alignItems(HorizontalAlign.Start)               // 左对齐
-          .margin({ left: CommonConstants.SPACE_M })       // 与头像间距 16
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
         }
         .width('100%')
-        .backgroundColor(CommonConstants.COLOR_BG_CARD)        // 白底卡片（iOS 分组卡）
-        .borderRadius(CommonConstants.RADIUS_CARD)             // 圆角 16
-        .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
-        .padding(CommonConstants.SPACE_M)                      // 内边距 16
-        .alignItems(VerticalAlign.Center)                      // 垂直居中
+        .padding({ top: 8 })
 
-        // ===== 设置功能列表 =====
+        // ===== 分组一：考试记录 / 我的证书（跳转态 SettingRow） =====
         Column() {
-          // 「字号大小」：五档下拉，选择后写入全局状态（用户名/签名即时缩放）
-          // 本行字号固定：设置行自身不参与缩放
-          Row() {
-            // 图标块与下方 SettingItem 同款：纯色圆角块 + 白符号（本行取靛色）
-            Column() {
-              SymbolGlyph($r('sys.symbol.textformat'))
-                .fontSize(16)
-                .fontColor([CommonConstants.COLOR_TEXT_ON_DARK])
-            }
-            .width(28)
-            .height(28)
-            .justifyContent(FlexAlign.Center)
-            .backgroundColor(CommonConstants.COLOR_ACCENT_INDIGO)
-            .borderRadius(CommonConstants.RADIUS_CHIP)
-            .margin({ right: CommonConstants.SPACE_XS + 4 })
-
-            Text('字号大小')
-              .fontSize(CommonConstants.FONT_BODY)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-
-            Blank()
-
-            Select(this.fontOptions)
-              .selected(this.getLevelIndex())
-              .value(this.getLevelLabel())
-              .font({ size: CommonConstants.FONT_BODY })
-              .onSelect((index: number) => {
-                // 档位 → 偏移量：FONT_LEVELS 是唯一数据源
-                this.font.fontSize = FONT_LEVELS[index].size
-              })
-          }
-          .width('100%')
-          .height(CommonConstants.BTN_HEIGHT)                  // 行高与相邻设置行一致
-          .padding({ left: CommonConstants.SPACE_M, right: CommonConstants.SPACE_M })
-          .alignItems(VerticalAlign.Center)
-
-          // 调用 SettingItem 子组件，传入不同标题与行首图标
-          // 做题记录 / 我的证书：项目4 留到现在的死占位，本任务正式接活（走 mineStack）
-          // 每行自带行顶发丝线，所以第一行也画——正好把它和上面的字号行分开
-          // 图标色按 iOS 设置页的语义习惯分配（收藏=橙、记录=蓝、错题=红、证书=绿、关于=灰），纯展示参数
-          SettingItem({ title: '我的收藏', icon: 'sys.symbol.star', iconColor: CommonConstants.COLOR_WARN })
-          SettingItem({
-            title: '做题记录',
-            icon: 'sys.symbol.list_bullet',
-            iconColor: CommonConstants.COLOR_PRIMARY,
+          SettingRow({
+            icon: $r('app.media.ic_history'),
+            title: '考试记录',
+            fontOffset: this.font.fontSize,
             onTap: () => {
               this.mineStack.pushPathByName(RouteConstants.ATTEMPT_RECORD, null)
             }
           })
-          SettingItem({ title: '错题本', icon: 'sys.symbol.xmark_circle', iconColor: CommonConstants.COLOR_ERROR })
-          SettingItem({
+          Divider().strokeWidth(0.5).color($r('app.color.line_divider')).margin({ left: 48 })
+          SettingRow({
+            icon: $r('app.media.ic_award'),
             title: '我的证书',
-            icon: 'sys.symbol.medal',
-            iconColor: CommonConstants.COLOR_SUCCESS,
+            fontOffset: this.font.fontSize,
             onTap: () => {
               this.mineStack.pushPathByName(RouteConstants.CERTIFICATE, null)
             }
           })
-          SettingItem({ title: '关于我们', icon: 'sys.symbol.info_circle', iconColor: CommonConstants.COLOR_TEXT_HINT })
         }
         .width('100%')
-        .backgroundColor(CommonConstants.COLOR_BG_CARD)        // 分组白卡
-        .borderRadius(CommonConstants.RADIUS_CARD)             // 圆角 16
-        .clip(true)                                            // 发丝线与圆角不打架
-        .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
-        .margin({ top: CommonConstants.SPACE_L })          // 与用户卡片间距 24
+        .backgroundColor($r('app.color.bg_card'))
+        .borderRadius($r('app.float.radius_card'))
+        .clip(true)
 
-        // ===== 弹性空白 =====
-        // Blank() 占满剩余空间，把退出按钮推到屏幕底部
-        Blank()
+        // ===== 分组二：AI 备考助教（工程无 AssistantEntry，按稿纯展示占位） =====
+        Row({ space: 12 }) {
+          Column({ space: 4 }) {
+            Text('AI 备考助教')
+              .fontSize(Typography.scaled(Typography.BODY_STEM, this.font.fontSize))
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+            Text('考点答疑、查询试卷与证书')
+              .fontSize(Typography.scaled(Typography.CAPTION, this.font.fontSize))
+              .fontColor($r('app.color.text_secondary'))
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Text('AI 助教 · 系统组件')
+            .fontSize(Typography.BODY_SMALL)
+            .fontColor($r('app.color.brand_primary'))
+            .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+            .borderRadius($r('app.float.radius_pill'))
+            .border({ width: 1, color: $r('app.color.brand_primary'), style: BorderStyle.Dashed })
+        }
+        .width('100%')
+        .padding(16)
+        .alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.bg_card'))
+        .borderRadius($r('app.float.radius_card'))
 
-        // ===== 退出登录按钮 =====
-        // iOS 的"破坏性操作"口径：白底 + 红字，不描边、不填充警示色
-        Button('退出登录')
-          .width('100%')
-          .height(CommonConstants.BTN_HEIGHT)
-          .type(ButtonType.Capsule)
-          .backgroundColor(CommonConstants.COLOR_BG_CARD)   // 白底（iOS 分组卡同款）
-          .fontColor(CommonConstants.COLOR_ERROR)           // 红色字
-          .fontSize(CommonConstants.FONT_BODY)
-          .fontWeight(FontWeight.Medium)
-          .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
-          .onClick(() => {
-            // 先清登录态（内存+运行态立即生效，磁盘异步清理），再清根栈回登录页
-            SessionManager.logout()
-            // 导航留在 View 层：清空根栈，栈空后显示 Navigation 的内容页，即登录页——登出闭环
-            this.pageStack.clear()
+        // ===== 分组三：字号大小（下拉值态 + 五档菜单）/ 关于智题通（跳转态占位） =====
+        Column() {
+          Row() {
+            SettingRow({
+              icon: $r('app.media.ic_fontsize'),
+              title: '字号大小',
+              value: this.getFontLevelLabel(),
+              fontOffset: this.font.fontSize,
+              onTap: () => {
+                this.showFontMenu = true
+              }
+            })
+          }
+          .bindMenu(this.showFontMenu, this.fontMenu, {
+            placement: Placement.Bottom,
+            onDisappear: () => {
+              this.showFontMenu = false
+            }
           })
+          Divider().strokeWidth(0.5).color($r('app.color.line_divider')).margin({ left: 48 })
+          SettingRow({
+            icon: $r('app.media.ic_info'),
+            title: '关于智题通',
+            fontOffset: this.font.fontSize
+          })
+        }
+        .width('100%')
+        .backgroundColor($r('app.color.bg_card'))
+        .borderRadius($r('app.float.radius_card'))
+        .clip(true)
+
+        // ===== 退出登录：ZtButton 危险样式通栏，点击逻辑不变 =====
+        ZtButton({ text: '退出登录', kind: ButtonKind.DANGER, fullWidth: true, onTap: () => {
+          // 先清登录态（内存+运行态立即生效，磁盘异步清理），再清根栈回登录页
+          SessionManager.logout()
+          // 导航留在 View 层：清空根栈，栈空后显示 Navigation 的内容页，即登录页——登出闭环
+          this.pageStack.clear()
+        } })
+          .margin({ top: 8 })
+
+        Blank()
       }
       .width('100%')
-      .height('100%')                                       // 占满全屏
-      .backgroundColor(CommonConstants.COLOR_BG_PAGE)        // 页面背景（iOS grouped）
-      .padding(CommonConstants.SPACE_M)                      // 整体内边距 16
+      .height('100%')
+      .padding({ left: 16, right: 16, bottom: 16 })
+      .alignItems(HorizontalAlign.Start)
+      .backgroundColor($r('app.color.bg_page'))
     }
     .navDestination(this.MineRouter)
     .hideTitleBar(true)
