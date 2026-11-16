@@ -1,66 +1,68 @@
 // 主页面（TabDomain）：只负责 Tab 装配，不持有子栈、不注册路由
 // 每个 Tab 对应的 Feature 根页面自持 Navigation + 子栈 + 域内路由
-import { CommonConstants } from '@zhititong/common'
 import { HomePage } from '../features/home/view/HomePage'
 import { ExamSubjectPage } from '../features/exam/view/ExamSubjectPage'
 import { MinePage } from '../features/mine/view/MinePage'
+
+/** 底部导航项：标题 + 图标（设计稿 02 组件库 /「底部导航」） */
+interface TabItem {
+  title: string
+  icon: Resource
+}
 
 @ComponentV2
 export struct MainPage {
   // 当前选中的 Tab 下标
   @Local currentIndex: number = 0
+  private tabs: TabItem[] = [
+    { title: '首页', icon: $r('app.media.ic_home') },
+    { title: '刷题', icon: $r('app.media.ic_book') },
+    { title: '我的', icon: $r('app.media.ic_user') }
+  ]
 
-  // 自定义 TabBar：系统符号图标 + 文字，选中换主色并加字重
-  // iOS 口径：底栏半透明毛玻璃 + 发丝顶线，图标 24、文字 11（iOS caption1），未选中用 systemGray
-  // symbol 传资源标识字符串（如 'sys.symbol.house'），$r() 在渲染上下文解析
+  // 自定义 TabBar：图标 24 + 文字；选中主色 12 号 Medium，未选三级文字色 10 号
   @Builder
-  tabBarBuilder(title: string, symbol: string, index: number) {
+  tabBarBuilder(index: number) {
     Column({ space: 2 }) {
-      SymbolGlyph($r(symbol))
-        .fontSize(24)
-        .fontColor([this.currentIndex === index
-          ? CommonConstants.COLOR_PRIMARY
-          : CommonConstants.COLOR_TEXT_HINT])
-
-      Text(title)
-        .fontSize(11)                                       // iOS 底栏文字 11，比正文再小一级
-        .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Normal)
+      Image(this.tabs[index].icon)
+        .width(24)
+        .height(24)
+        .fillColor(this.currentIndex === index
+          ? $r('app.color.brand_primary') : $r('app.color.text_tertiary'))
+      Text(this.tabs[index].title)
+        .fontSize(this.currentIndex === index ? 12 : 10)
+        .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Regular)
         .fontColor(this.currentIndex === index
-          ? CommonConstants.COLOR_PRIMARY
-          : CommonConstants.COLOR_TEXT_HINT)
+          ? $r('app.color.brand_primary') : $r('app.color.text_tertiary'))
     }
     .width('100%')
-    .height(56)
+    .height('100%')
     .justifyContent(FlexAlign.Center)
-    .onClick(() => {
-      // 点击标签 → 更新 currentIndex → Tabs 切换到对应页
-      this.currentIndex = index
-    })
   }
 
   build() {
     NavDestination() {
       // 二级导航：三个 Tab 之间的切换
-      Tabs({ barPosition: BarPosition.End, index: this.currentIndex }) {
+      Tabs({ barPosition: BarPosition.End }) {
         TabContent() {
           HomePage()
         }
-        .tabBar(this.tabBarBuilder('首页', 'sys.symbol.house', 0))
+        .tabBar(this.tabBarBuilder(0))
 
         TabContent() {
           ExamSubjectPage()
         }
-        .tabBar(this.tabBarBuilder('刷题', 'sys.symbol.book', 1))
+        .tabBar(this.tabBarBuilder(1))
 
         TabContent() {
           MinePage()
         }
-        .tabBar(this.tabBarBuilder('我的', 'sys.symbol.person', 2))
+        .tabBar(this.tabBarBuilder(2))
       }
       .scrollable(false)
-      // iOS 底栏：半透明白 + 毛玻璃（COMPONENT_THICK），内容滚到底时会从栏底透出，选中态仍只靠主色 + 字重
-      .barBackgroundColor(CommonConstants.COLOR_BG_GLASS)
-      .barBackgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+      .barHeight(56)
+      .barBackgroundColor($r('app.color.bg_secondary'))
+      .divider({ strokeWidth: 0.5, color: $r('app.color.line_divider') })
       .onChange((index: number) => {
         this.currentIndex = index
       })
