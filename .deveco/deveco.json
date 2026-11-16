@@ -9,6 +9,15 @@
         "REST_RESPONSE_SIZE_LIMIT": "20000"
       },
       "enabled": true
+    },
+    "stitch": {
+      "type": "remote",
+      "url": "https://stitch.googleapis.com/mcp",
+      "oauth": false,
+      "headers": {
+        "X-Goog-Api-Key": "{env:STITCH_API_KEY}"
+      },
+      "enabled": true
     }
   }
 }
