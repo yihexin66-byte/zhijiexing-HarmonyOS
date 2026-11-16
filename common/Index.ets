@@ -25,3 +25,22 @@ export { PreferencesUtil } from './src/main/ets/utils/PreferencesUtil';
 export { SessionUser, SessionUserData } from './src/main/ets/session/SessionUser';
 export { SessionManager } from './src/main/ets/session/SessionManager';
 export { Typography } from './src/main/ets/theme/Typography';
+// 组件库（8-3）
+export { OptionCard, OptionState, reviewOptionState } from './src/main/ets/components/OptionCard';
+export { ZtButton, ButtonKind } from './src/main/ets/components/ZtButton';
+export { ZtInput } from './src/main/ets/components/ZtInput';
+export { ZtTag, TagTone } from './src/main/ets/components/ZtTag';
+export { ZtProgressBar } from './src/main/ets/components/ZtProgressBar';
+export { AnswerCardCell, CellState } from './src/main/ets/components/AnswerCardCell';
+export { CountdownBadge } from './src/main/ets/components/CountdownBadge';
+// 组件版 formatCountdown 支持超 1 小时 h:mm:ss；与既有 TimeUtils.formatCountdown（业务在用）同名，
+// 桶文件按别名导出避免重名冲突（CountdownBadge.ets 文件内仍按参数表原名导出 formatCountdown）。
+export { formatCountdown as formatCountdownBadge } from './src/main/ets/components/CountdownBadge';
+export { PaperSummaryCard } from './src/main/ets/components/PaperSummaryCard';
+export { PaperListRow } from './src/main/ets/components/PaperListRow';
+export { SubjectTile } from './src/main/ets/components/SubjectTile';
+export { RecordRow } from './src/main/ets/components/RecordRow';
+export { CertificateCard } from './src/main/ets/components/CertificateCard';
+export { SettingRow } from './src/main/ets/components/SettingRow';
+export { TitleBar } from './src/main/ets/components/TitleBar';
+export { EmptyState, EmptyKind } from './src/main/ets/components/EmptyState';

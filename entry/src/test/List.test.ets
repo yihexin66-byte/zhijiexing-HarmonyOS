@@ -14,6 +14,8 @@ import backgroundMonitorTest from './BackgroundMonitor.test'
 import reviewViewModelTest from './ReviewViewModel.test'
 import attemptRecordViewModelTest from './AttemptRecordViewModel.test'
 import certificateViewModelTest from './CertificateViewModel.test'
+import optionCardTest from './OptionCard.test'
+import countdownTest from './Countdown.test'
 
 export default function testsuite() {
   localUnitTest();
@@ -32,4 +34,6 @@ export default function testsuite() {
   reviewViewModelTest()
   attemptRecordViewModelTest()
   certificateViewModelTest()
+  optionCardTest()
+  countdownTest()
 }
