@@ -30,46 +30,63 @@ export struct CertificatePage {
         List({ space: CommonConstants.SPACE_M }) {
           ForEach(this.viewModel.certificates, (item: CertificateItem) => {
             ListItem() {
-              Column() {
-                Row() {
+              Row({ space: CommonConstants.SPACE_M }) {
+                // 左侧图标块（SymbolGlyph，无素材依赖）
+                // 取色沿用 ViewModel 的状态色：有效=绿、过期=灰，不再和全站一起蓝
+                Column() {
+                  SymbolGlyph($r('sys.symbol.medal'))
+                    .fontSize(22)
+                    .fontColor([this.viewModel.getStatusColor(item.status)])
+                }
+                .width(44)
+                .height(44)
+                .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
+                .borderRadius(CommonConstants.RADIUS_CELL)
+                .justifyContent(FlexAlign.Center)
+                .alignItems(HorizontalAlign.Center)
+
+                // 中间：证书名 + 编号 + 有效期
+                Column() {
                   Text(item.name)
                     .fontSize(CommonConstants.FONT_BODY)
-                    .fontWeight(FontWeight.Bold)
+                    .fontWeight(FontWeight.Medium)
                     .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-                    .layoutWeight(1)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .width('100%')
 
-                  // 状态徽标：英文枚举进、中文徽标出
-                  Text(this.viewModel.getStatusText(item.status))
+                  // 证书编号是长字母数字串：按词断行，避免整串溢出到徽标下面
+                  Text(`证书编号 ${item.certificateNo}`)
                     .fontSize(CommonConstants.FONT_CAPTION)
-                    .fontColor(this.viewModel.getStatusColor(item.status))
-                    .borderWidth(1)
-                    .borderColor(this.viewModel.getStatusColor(item.status))
-                    .borderRadius(4)
-                    .borderStyle(BorderStyle.Solid)
-                    .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                    .fontColor(CommonConstants.COLOR_TEXT_SUB)
+                    .wordBreak(WordBreak.BREAK_WORD)
+                    .width('100%')
+                    .margin({ top: CommonConstants.SPACE_M })
+
+                  Text(`颁发 ${item.issueDate} · 到期 ${item.expiryDate}`)
+                    .fontSize(CommonConstants.FONT_CAPTION)
+                    .fontColor(CommonConstants.COLOR_TEXT_SUB)
+                    .wordBreak(WordBreak.BREAK_WORD)
+                    .width('100%')
+                    .margin({ top: 4 })
                 }
-                .width('100%')
-                .alignItems(VerticalAlign.Center)
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start)
 
-                Text(`证书编号 ${item.certificateNo}`)
+                // 状态徽标：英文枚举进、中文徽标出（文案与颜色仍来自 ViewModel）
+                Text(this.viewModel.getStatusText(item.status))
                   .fontSize(CommonConstants.FONT_CAPTION)
-                  .fontColor(CommonConstants.COLOR_TEXT_SUB)
-                  .width('100%')
-                  .margin({ top: CommonConstants.SPACE_M })
-
-                Text(`颁发 ${item.issueDate} · 到期 ${item.expiryDate}`)
-                  .fontSize(CommonConstants.FONT_CAPTION)
-                  .fontColor(CommonConstants.COLOR_TEXT_SUB)
-                  .width('100%')
-                  .margin({ top: 4 })
+                  .fontColor(this.viewModel.getStatusColor(item.status))
+                  .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
+                  .borderRadius(CommonConstants.RADIUS_CHIP)
+                  .padding({ left: 10, right: 10, top: 4, bottom: 4 })
               }
               .width('100%')
               .padding(CommonConstants.SPACE_M)
-              .backgroundColor(Color.White)
-              .borderRadius(12)
-              .alignItems(HorizontalAlign.Start)
+              .backgroundColor(CommonConstants.COLOR_BG_CARD)
+              .borderRadius(CommonConstants.RADIUS_CARD)
+              .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
+              .alignItems(VerticalAlign.Top)
             }
           }, (item: CertificateItem) => item.id)
         }

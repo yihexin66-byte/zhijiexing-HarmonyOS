@@ -69,7 +69,7 @@ export class HomeViewModel extends BaseViewModel {
   /**
    * 试卷卡片成绩角标颜色（展示规则由 ViewModel 决定，View 只取值渲染）
    */
-  getScoreColor(item: RecommendedPaperItem): string {
+  getScoreColor(item: RecommendedPaperItem): ResourceColor {
     return item.hasScore ? CommonConstants.COLOR_SUCCESS : CommonConstants.COLOR_TEXT_HINT
   }
 

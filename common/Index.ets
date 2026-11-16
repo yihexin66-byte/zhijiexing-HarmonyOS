@@ -24,3 +24,4 @@ export { BaseService, ApiResponse } from './src/main/ets/base/BaseService';
 export { PreferencesUtil } from './src/main/ets/utils/PreferencesUtil';
 export { SessionUser, SessionUserData } from './src/main/ets/session/SessionUser';
 export { SessionManager } from './src/main/ets/session/SessionManager';
+export { Typography } from './src/main/ets/theme/Typography';

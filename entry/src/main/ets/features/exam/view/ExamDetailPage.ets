@@ -117,7 +117,7 @@ export struct ExamDetailPage {
   /**
    * 答题卡格子底色：橙=存疑 / 绿=已答 / 灰=未答（判定全部来自 ViewModel）
    */
-  private cardBackground(index: number): string {
+  private cardBackground(index: number): ResourceColor {
     if (this.viewModel.isFlagged(index)) {
       return CommonConstants.COLOR_WARN
     }
@@ -131,6 +131,9 @@ export struct ExamDetailPage {
   @Builder
   AnswerCardSheet() {
     Column({ space: CommonConstants.SPACE_M }) {
+      // 面板头：标题在左、已答计数在右。
+      // bindSheet 的系统关闭按钮（showClose: true）固定画在右上角，之前计数正好被 ✕ 压住——
+      // 这里给标题行留出 56vp 右内边距，把关闭区让出来，两者不再叠在一起
       Row() {
         Text('答题卡')
           .fontSize(CommonConstants.FONT_SUBTITLE)
@@ -142,6 +145,7 @@ export struct ExamDetailPage {
           .fontColor(CommonConstants.COLOR_TEXT_SUB)
       }
       .width('100%')
+      .padding({ right: 56 })
 
       Grid() {
         ForEach(this.viewModel.questions, (question: QuestionItem, index: number) => {
@@ -149,14 +153,14 @@ export struct ExamDetailPage {
             Column() {
               Text(`${index + 1}`)
                 .fontSize(CommonConstants.FONT_BODY)
-                .fontColor(Color.White)
+                .fontColor($r('app.color.text_on_primary'))
                 .fontWeight(FontWeight.Bold)
             }
             .width(CARD_CELL_SIZE)
             .height(CARD_CELL_SIZE)
             .justifyContent(FlexAlign.Center)
             .backgroundColor(this.cardBackground(index))
-            .borderRadius(6)
+            .borderRadius(CommonConstants.RADIUS_CELL)
             // 蓝框=当前题
             .borderWidth(index === this.viewModel.currentIndex ? 2 : 0)
             .borderColor(CommonConstants.COLOR_PRIMARY)
@@ -191,7 +195,7 @@ export struct ExamDetailPage {
   }
 
   @Builder
-  LegendItem(color: string, label: string) {
+  LegendItem(color: ResourceColor, label: string) {
     Row({ space: 4 }) {
       Column()
         .width(12)
@@ -209,36 +213,77 @@ export struct ExamDetailPage {
       Column() {
         // ========== 顶部标题区 ==========
         Column() {
-          Text(this.viewModel.paperName)
-            .fontSize(CommonConstants.FONT_BODY)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .width('100%')
+          // 首行：试卷名（左） + 倒计时胶囊（右）
+          // 试卷名在这里是次要信息（作答时看的是题号和倒计时），降到 footnote 13 + 次文本色：
+          // 一是把"第 N 题"的层级让出来，二是 13 号下长卷名实测不再被倒计时挤成省略号
+          Row() {
+            Text(this.viewModel.paperName)
+              .fontSize(CommonConstants.FONT_CAPTION)
+              .fontColor(CommonConstants.COLOR_TEXT_SUB)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)                               // 占满剩余宽度，超长省略
 
+            // 倒计时文本：服务端时间权威，前端每秒只做视觉递减
+            // 版式（iOS 科技风）：警告浅底胶囊 + 时钟符号，替代原来孤零零的一行橙字
+            Row({ space: 4 }) {
+              SymbolGlyph($r('sys.symbol.clock'))
+                .fontSize(14)
+                .fontColor([CommonConstants.COLOR_WARN])
+              Text(formatCountdown(this.viewModel.remainingSeconds))
+                .fontSize(CommonConstants.FONT_CAPTION)
+                .fontColor(CommonConstants.COLOR_WARN)
+                .fontWeight(FontWeight.Bold)
+            }
+            .backgroundColor(CommonConstants.COLOR_WARN_SOFT) // 警告浅底
+            .borderRadius(CommonConstants.RADIUS_CELL)        // 倒计时胶囊圆角 12（参考项目同值）
+            .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+            .margin({ left: CommonConstants.SPACE_M })
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+
+          // 次行：题号（大） + 已答数（右）
+          // iOS 口径：题量信息用 title2，当前题号用主色而不是警告色，橙色只留给倒计时
           Row() {
             Text() {
               Span('第 ')
               Span(`${this.viewModel.currentIndex + 1}`)
-                .fontColor(CommonConstants.COLOR_WARN)
+                .fontColor(CommonConstants.COLOR_PRIMARY)
+                .fontWeight(FontWeight.Bold)
               Span(' 题 / 共 ')
               Span(`${this.viewModel.questions.length}`)
                 .fontColor(CommonConstants.COLOR_TEXT_SUB)
               Span(' 题')
             }
-            .fontSize(CommonConstants.FONT_CAPTION)
+            .fontSize(CommonConstants.FONT_SUBTITLE)
             .fontColor(CommonConstants.COLOR_TEXT_SUB)
 
-            // 倒计时文本：服务端时间权威，前端每秒只做视觉递减
-            Text(formatCountdown(this.viewModel.remainingSeconds))
+            Blank()
+
+            // 已答数来自 ViewModel 的既有派生方法，这里只取值展示
+            Text(`已答 ${this.viewModel.getAnsweredCount()}`)
               .fontSize(CommonConstants.FONT_CAPTION)
-              .fontColor(CommonConstants.COLOR_WARN)
-              .fontWeight(FontWeight.Bold)
+              .fontColor(CommonConstants.COLOR_TEXT_HINT)
           }
           .width('100%')
-          .justifyContent(FlexAlign.SpaceBetween)
+          .alignItems(VerticalAlign.Bottom)
           .margin({ top: CommonConstants.SPACE_M })
+
+          // 进度条：整卷装载后才出现（value/total 全是 ViewModel 已有状态，纯展示）
+          // 轨道用科技青浅底而不是中性灰：与蓝色进度填充同冷色相，读起来是"一条进度"而不是"一条灰杠"
+          if (this.viewModel.questions.length > 0) {
+            Progress({
+              value: this.viewModel.currentIndex + 1,
+              total: this.viewModel.questions.length,
+              type: ProgressType.Linear
+            })
+              .color(CommonConstants.COLOR_PRIMARY)
+              .backgroundColor(CommonConstants.COLOR_CYAN_SOFT)
+              .width('100%')
+              .height(6)
+              .margin({ top: CommonConstants.SPACE_M })
+          }
         }
         .width('100%')
         .padding(CommonConstants.SPACE_M)
@@ -261,23 +306,42 @@ export struct ExamDetailPage {
               .width('100%')
               .justifyContent(FlexAlign.Center)
             } else {
-              // 题型标签（换算逻辑在 ViewModel）
-              Text(this.viewModel.getTypeLabel(this.viewModel.questions[this.viewModel.currentIndex].type))
-                .fontSize(CommonConstants.FONT_CAPTION)
-                .fontColor(CommonConstants.COLOR_PRIMARY)
-                .borderWidth(1)
-                .borderColor(CommonConstants.COLOR_PRIMARY)
-                .borderRadius(4)
-                .borderStyle(BorderStyle.Solid)
-                .padding({ left: 8, right: 8, top: 2, bottom: 2 })
+              // 题干卡（iOS 分组卡口径）：题型/分值 chip 与题干装进一张白卡，选项留在卡外——
+              // 读题区与作答区在版式上分成两层，不再是一路平铺到屏幕底
+              Column() {
+                // 题型标签 + 分值标签（换算逻辑在 ViewModel；版式改为浅底填充，不再描边）
+                Row({ space: 8 }) {
+                  Text(this.viewModel.getTypeLabel(this.viewModel.questions[this.viewModel.currentIndex].type))
+                    .fontSize(CommonConstants.FONT_CAPTION)
+                    .fontColor(CommonConstants.COLOR_PRIMARY)
+                    .backgroundColor(CommonConstants.COLOR_PRIMARY_SOFT)  // 主色浅底
+                    .borderRadius(CommonConstants.RADIUS_CHIP)
+                    .padding({ left: 10, right: 10, top: 3, bottom: 3 })
 
-              // 题干内容
-              Text(this.viewModel.questions[this.viewModel.currentIndex].content)
-                .fontSize(CommonConstants.FONT_BODY + this.font.fontSize)
-                .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-                .lineHeight(24)
-                .margin({ top: CommonConstants.SPACE_M })
-                .width('100%')
+                  // 分值 chip 换靛色浅底：与题型 chip 拉开一档，两个标签不再同色挤在一起
+                  Text(`${this.viewModel.questions[this.viewModel.currentIndex].score} 分`)
+                    .fontSize(CommonConstants.FONT_CAPTION)
+                    .fontColor(CommonConstants.COLOR_ACCENT_INDIGO)
+                    .backgroundColor(CommonConstants.COLOR_INDIGO_SOFT)     // 靛色浅底
+                    .borderRadius(CommonConstants.RADIUS_CHIP)
+                    .padding({ left: 10, right: 10, top: 3, bottom: 3 })
+                }
+                .alignItems(VerticalAlign.Center)
+
+                // 题干内容
+                Text(this.viewModel.questions[this.viewModel.currentIndex].content)
+                  .fontSize(CommonConstants.FONT_BODY + this.font.fontSize)
+                  .fontColor(CommonConstants.COLOR_TEXT_MAIN)
+                  .lineHeight(24)
+                  .margin({ top: CommonConstants.SPACE_M })
+                  .width('100%')
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start)
+              .padding(CommonConstants.SPACE_M)
+              .backgroundColor(CommonConstants.COLOR_BG_CARD)
+              .borderRadius(CommonConstants.RADIUS_CARD)
+              .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
 
               // 选项列表：单选/判断渲染 Radio，多选渲染 Checkbox；
               // 选中态与点选语义统一由 ViewModel 的 answers 事实源派生
@@ -312,6 +376,15 @@ export struct ExamDetailPage {
                 .width('100%')
                 .alignItems(VerticalAlign.Top)
                 .margin({ top: CommonConstants.SPACE_M })
+                // 选项卡（参考 OptionRow）：未选=白底 + 1vp 分隔线；选中=主色浅底 + 1.5vp 主色描边
+                // 选中与否仍只问 ViewModel（isChecked），View 不加判断
+                .backgroundColor(this.viewModel.isChecked(option.label)
+                  ? CommonConstants.COLOR_PRIMARY_SOFT : CommonConstants.COLOR_BG_CARD)
+                .borderWidth(this.viewModel.isChecked(option.label) ? 1.5 : 1)
+                .borderColor(this.viewModel.isChecked(option.label)
+                  ? CommonConstants.COLOR_PRIMARY : CommonConstants.COLOR_DIVIDER)
+                .borderRadius(CommonConstants.RADIUS_FIELD)
+                .padding(CommonConstants.SPACE_M)
               }, (option: OptionItem) => `${this.viewModel.currentIndex}_${option.label}`)
             }
           }
@@ -327,11 +400,14 @@ export struct ExamDetailPage {
 
         // ========== 底部操作区 ==========
         Column() {
+          // 四等分按钮行：Button 自带的水平内边距在窄列里会把"标记存疑"挤成"标记…"，
+          // 这里显式把内边距收到 2vp，四行标签都能整词显示（文案本身一个字没改）
           Row({ space: CommonConstants.SPACE_M }) {
             Button('上一题')
-              .type(ButtonType.Normal)
+              .type(ButtonType.Capsule)
               .layoutWeight(1)
-              .backgroundColor(CommonConstants.COLOR_TEXT_HINT)
+              .padding({ left: 2, right: 2 })
+              .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
               .fontColor(CommonConstants.COLOR_TEXT_MAIN)
               .fontSize(CommonConstants.FONT_CAPTION)
               .enabled(this.viewModel.currentIndex > 0)
@@ -342,9 +418,10 @@ export struct ExamDetailPage {
               })
 
             Button('下一题')
-              .type(ButtonType.Normal)
+              .type(ButtonType.Capsule)
               .layoutWeight(1)
-              .backgroundColor(CommonConstants.COLOR_TEXT_HINT)
+              .padding({ left: 2, right: 2 })
+              .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
               .fontColor(CommonConstants.COLOR_TEXT_MAIN)
               .fontSize(CommonConstants.FONT_CAPTION)
               .enabled(this.viewModel.currentIndex < this.viewModel.questions.length - 1)
@@ -355,12 +432,15 @@ export struct ExamDetailPage {
               })
 
             // 标记存疑：已存疑时按钮换文案与强调色（状态由 ViewModel 判定）
+            // 未存疑给警告色浅底（而不是和导航按钮同款灰底）：这一行里它是唯一的"状态动作"，
+            // 该和上一题/下一题/答题卡这三个纯导航按钮分开权重
             Button(this.viewModel.isCurrentFlagged() ? '已存疑' : '标记存疑')
-              .type(ButtonType.Normal)
+              .type(ButtonType.Capsule)
               .layoutWeight(1)
+              .padding({ left: 2, right: 2 })
               .backgroundColor(this.viewModel.isCurrentFlagged()
-                ? CommonConstants.COLOR_WARN : CommonConstants.COLOR_TEXT_HINT)
-              .fontColor(this.viewModel.isCurrentFlagged() ? Color.White : CommonConstants.COLOR_WARN)
+                ? CommonConstants.COLOR_WARN : CommonConstants.COLOR_WARN_SOFT)
+              .fontColor(this.viewModel.isCurrentFlagged() ? $r('app.color.text_on_primary') : CommonConstants.COLOR_WARN)
               .fontSize(CommonConstants.FONT_CAPTION)
               .onClick(() => {
                 // 事件只转发：状态翻转与上报在 ViewModel
@@ -368,9 +448,10 @@ export struct ExamDetailPage {
               })
 
             Button('答题卡')
-              .type(ButtonType.Normal)
+              .type(ButtonType.Capsule)
               .layoutWeight(1)
-              .backgroundColor(CommonConstants.COLOR_TEXT_HINT)
+              .padding({ left: 2, right: 2 })
+              .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
               .fontColor(CommonConstants.COLOR_TEXT_MAIN)
               .fontSize(CommonConstants.FONT_CAPTION)
               .onClick(() => {
@@ -379,15 +460,19 @@ export struct ExamDetailPage {
           }
           .width('100%')
 
+          // 主行动按钮：iOS 科技风 = 蓝→靛对角渐变胶囊 + 冷色辉光
           Button('提交试卷')
             .width('100%')
             .height(CommonConstants.BTN_HEIGHT)
-            .fontSize(CommonConstants.FONT_SUBTITLE)
-            .fontColor(Color.White)
+            .borderRadius(CommonConstants.RADIUS_PILL)
+            .fontSize(CommonConstants.FONT_BODY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_on_primary'))
             .linearGradient({
-              direction: GradientDirection.Right,
+              angle: 135,
               colors: [[CommonConstants.GRADIENT_START, 0], [CommonConstants.GRADIENT_END, 1]]
             })
+            .shadow({ radius: 16, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 6 })
             .margin({ top: CommonConstants.SPACE_M })
             .enabled(this.viewModel.questions.length > 0)
             .onClick(() => {

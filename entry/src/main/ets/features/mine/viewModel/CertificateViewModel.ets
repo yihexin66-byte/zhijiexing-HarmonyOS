@@ -60,7 +60,7 @@ export class CertificateViewModel extends BaseViewModel {
   /**
    * 状态徽标颜色：有效绿 / 已过期灰
    */
-  getStatusColor(status: string): string {
+  getStatusColor(status: string): ResourceColor {
     return status === 'VALID' ? CommonConstants.COLOR_SUCCESS : CommonConstants.COLOR_TEXT_HINT
   }
 }

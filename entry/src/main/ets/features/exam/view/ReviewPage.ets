@@ -8,6 +8,9 @@ import { ReviewQuestionDetail } from '../service/ExamService'
 import { ReviewViewModel } from '../viewModel/ReviewViewModel'
 import { ReviewQuestionCard } from './ReviewQuestionCard'
 
+// 成绩摘要条专用：分数大号字
+const FONT_SCORE: number = 32
+
 @ComponentV2
 export struct ReviewPage {
   @Local viewModel: ReviewViewModel = new ReviewViewModel()
@@ -18,16 +21,30 @@ export struct ReviewPage {
         // ===== 顶部成绩摘要条 =====
         Row() {
           Column() {
-            Text(`得分 ${this.viewModel.review?.score ?? 0}`)
-              .fontSize(CommonConstants.FONT_SUBTITLE)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(CommonConstants.COLOR_TEXT_MAIN)
+            // 分数突出：大号数字 + 小号单位（同一个 Text 内两段 Span，不改取值来源）
+            Text() {
+              Span('得分 ')
+                .fontSize(CommonConstants.FONT_BODY)
+                .fontColor(CommonConstants.COLOR_TEXT_SUB)
+              Span(`${this.viewModel.review?.score ?? 0}`)
+                .fontSize(FONT_SCORE)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(CommonConstants.COLOR_TEXT_MAIN)
+              Span(' 分')
+                .fontSize(CommonConstants.FONT_BODY)
+                .fontColor(CommonConstants.COLOR_TEXT_SUB)
+            }
+
             Text(`共 ${this.viewModel.review?.questions.length ?? 0} 题 · 答对 ${this.viewModel.getCorrectCount()} 题`)
               .fontSize(CommonConstants.FONT_CAPTION)
               .fontColor(CommonConstants.COLOR_TEXT_SUB)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
               .margin({ top: 4 })
           }
           .alignItems(HorizontalAlign.Start)
+          // 摘要列占满剩余宽度：这样"只看错题"开关永远贴着右边，不会被大号分数顶出屏幕
+          .layoutWeight(1)
 
           Blank()
 
@@ -45,8 +62,9 @@ export struct ReviewPage {
         }
         .width('100%')
         .padding(CommonConstants.SPACE_M)
-        .backgroundColor(Color.White)
-        .borderRadius(12)
+        .backgroundColor(CommonConstants.COLOR_BG_CARD)
+        .borderRadius(CommonConstants.RADIUS_CARD)
+        .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
         .alignItems(VerticalAlign.Center)
 
         // ===== 题目列表 =====

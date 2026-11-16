@@ -8,6 +8,9 @@ import { formatDuration } from '@zhititong/common'
 import { AttemptRecord } from '../../exam/service/ExamService'
 import { AttemptRecordViewModel } from '../viewModel/AttemptRecordViewModel'
 
+// 记录卡专用：分数大号字
+const FONT_SCORE: number = 28
+
 @ComponentV2
 export struct AttemptRecordPage {
   @Local viewModel: AttemptRecordViewModel = new AttemptRecordViewModel()
@@ -34,26 +37,51 @@ export struct AttemptRecordPage {
               Column() {
                 Text(record.paperName)
                   .fontSize(CommonConstants.FONT_BODY)
-                  .fontWeight(FontWeight.Bold)
+                  .fontWeight(FontWeight.Medium)
                   .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .lineHeight(22)
+                  .maxLines(2)
+                  .wordBreak(WordBreak.BREAK_WORD)
                   .width('100%')
 
                 Row() {
-                  Text(`${record.score} 分`)
-                    .fontSize(CommonConstants.FONT_SUBTITLE)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(this.viewModel.getScoreColor(record))
+                  // 分数大号 + 单位小号（取值与取色仍是同一个 getter）
+                  Text() {
+                    Span(`${record.score}`)
+                      .fontSize(FONT_SCORE)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.viewModel.getScoreColor(record))
+                    Span(' 分')
+                      .fontSize(CommonConstants.FONT_BODY)
+                      .fontColor(CommonConstants.COLOR_TEXT_SUB)
+                  }
+
                   Blank()
+
+                  // 通过 / 未通过：浅底胶囊，颜色沿用 ViewModel 的得分取色
                   Text(record.passed ? '通过' : '未通过')
                     .fontSize(CommonConstants.FONT_CAPTION)
                     .fontColor(this.viewModel.getScoreColor(record))
+                    .backgroundColor(record.passed
+                      ? CommonConstants.COLOR_SUCCESS_SOFT
+                      : CommonConstants.COLOR_ERROR_SOFT)
+                    .borderRadius(CommonConstants.RADIUS_CHIP)
+                    .padding({ left: 10, right: 10, top: 4, bottom: 4 })
                 }
                 .width('100%')
-                .margin({ top: CommonConstants.SPACE_M })
+                .alignItems(VerticalAlign.Bottom)
+                .margin({ top: CommonConstants.SPACE_XS })
 
-                Text(`${record.startTime} · 用时 ${formatDuration(record.usedTime)} · ${this.viewModel.getSubmitTypeText(record)}`)
+                // 元信息拆两行：之前"开始时间 · 用时 · 交卷方式"三段挤在一行，
+                // 中文按字断行会把"超时自动交/卷"劈成两截，很难看。
+                // 时间单独一行，用时与交卷方式一行（这一行短，实测不再折行）
+                Text(record.startTime)
+                  .fontSize(CommonConstants.FONT_CAPTION)
+                  .fontColor(CommonConstants.COLOR_TEXT_HINT)
+                  .width('100%')
+                  .margin({ top: CommonConstants.SPACE_M })
+
+                Text(`用时 ${formatDuration(record.usedTime)} · ${this.viewModel.getSubmitTypeText(record)}`)
                   .fontSize(CommonConstants.FONT_CAPTION)
                   .fontColor(CommonConstants.COLOR_TEXT_SUB)
                   .width('100%')
@@ -61,8 +89,9 @@ export struct AttemptRecordPage {
               }
               .width('100%')
               .padding(CommonConstants.SPACE_M)
-              .backgroundColor(Color.White)
-              .borderRadius(12)
+              .backgroundColor(CommonConstants.COLOR_BG_CARD)
+              .borderRadius(CommonConstants.RADIUS_CARD)
+              .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
               .alignItems(HorizontalAlign.Start)
             }
           }, (record: AttemptRecord) => record.id)

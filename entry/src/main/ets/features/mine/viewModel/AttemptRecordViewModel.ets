@@ -91,7 +91,7 @@ export class AttemptRecordViewModel extends BaseViewModel {
   /**
    * 得分颜色（通过绿 / 未通过红）
    */
-  getScoreColor(record: AttemptRecord): string {
+  getScoreColor(record: AttemptRecord): ResourceColor {
     return record.passed ? CommonConstants.COLOR_SUCCESS : CommonConstants.COLOR_ERROR
   }
 
