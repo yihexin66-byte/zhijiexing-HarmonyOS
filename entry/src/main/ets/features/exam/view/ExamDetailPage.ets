@@ -6,13 +6,23 @@
 //              标记 → vm.toggleFlag，答题卡点号 → vm.jumpTo，切屏 → vm.onTabSwitch；
 //   导航留在本层，且只有一个出口：@Monitor 盯着 finishedAttemptId 这盏灯，
 //   灯亮则 replacePathByName 跳结果页（用 replace 而非 push，交卷后不允许返回答题页）。
-import { CommonConstants } from '@zhititong/common'
+//
+// 【8-4 G 卡外观改造】只换视觉、不动逻辑：
+//   顶部改为 P06 版式（返回 + 卷名 + 交卷入口 / 题号 + CountdownBadge / ZtProgressBar），
+//   选项改 OptionCard（NORMAL/SELECTED 两态，点选语义仍走 vm.selectOption），
+//   新增交卷确认弹窗（openCustomDialog，"确认交卷"才调用原 submit('MANUAL')），
+//   切屏提示沿用 Toast，只把文案改为设计稿口径。
 import { RouteConstants } from '@zhititong/common'
 import { OptionItem, QuestionItem } from '@zhititong/common'
-import { formatCountdown } from '@zhititong/common'
-import { FontSetting, StateKeys } from '@zhititong/common'
+import { FontSetting, StateKeys, Typography } from '@zhititong/common'
 import { BackgroundMonitor } from '@zhititong/common'
 import { Logger } from '@zhititong/common'
+import { OptionCard, OptionState } from '@zhititong/common'
+import { ZtButton, ButtonKind } from '@zhititong/common'
+import { ZtTag, TagTone } from '@zhititong/common'
+import { ZtProgressBar } from '@zhititong/common'
+import { CountdownBadge } from '@zhititong/common'
+import { AnswerCardCell, CellState } from '@zhititong/common'
 import { PersistenceV2, AppStorageV2 } from '@kit.ArkUI'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { ApplicationStateChangeCallback } from '@kit.AbilityKit'
@@ -20,9 +30,6 @@ import { ExamDetailViewModel } from '../viewModel/ExamDetailViewModel'
 
 // 工程日志口径：文件顶层 const，标签取文件主体名（struct 与 class 通吃、无实例开销）
 const logger: Logger = new Logger('ExamDetailPage')
-
-// 答题卡格子尺寸（面板内五列排布）
-const CARD_CELL_SIZE: number = 48
 
 /**
  * 应用前后台监听器：防作弊 Toast 的触发点。
@@ -51,6 +58,9 @@ class ForegroundWatcher extends ApplicationStateChangeCallback {
 export struct ExamDetailPage {
   @Consumer('pageStack') pageStack: NavPathStack = new NavPathStack()
 
+  // NavDestination 上下文：TitleBar 式返回用 navCtx.pathStack.pop()（系统标题栏返回的等价替代）
+  private navCtx: NavDestinationContext | undefined = undefined
+
   // 页面所有状态都在 ViewModel 上（@Local 持有实例）
   @Local viewModel: ExamDetailViewModel = new ExamDetailViewModel()
 
@@ -64,6 +74,9 @@ export struct ExamDetailPage {
 
   // 答题卡半模态面板开合
   @Local showCard: boolean = false
+
+  // 交卷确认弹窗句柄（openCustomDialog 返回的 id，用于关闭）
+  private dialogId: number = -1
 
   // 题目区滚动控制器：切题时回到题首，避免沿用上一题的滚动偏移
   private questionScroller: Scroller = new Scroller()
@@ -105,7 +118,8 @@ export struct ExamDetailPage {
     }
     try {
       this.getUIContext().getPromptAction().showToast({
-        message: `检测到切出应用，已记录 ${this.monitor.count} 次，请专心作答`,
+        // 8-4 G 卡：文案对齐设计稿 P06（去掉"请专心作答"后缀），逻辑不变
+        message: `检测到切出应用，已记录 ${this.monitor.count} 次`,
         duration: 3000
       })
     } catch (e) {
@@ -114,179 +128,329 @@ export struct ExamDetailPage {
     }
   }
 
-  /**
-   * 答题卡格子底色：橙=存疑 / 绿=已答 / 灰=未答（判定全部来自 ViewModel）
-   */
-  private cardBackground(index: number): ResourceColor {
-    if (this.viewModel.isFlagged(index)) {
-      return CommonConstants.COLOR_WARN
+  /** 存疑题数：逐题问 ViewModel 的既有判定，View 不加业务规则（仅面板展示用计数） */
+  private flaggedCount(): number {
+    let count = 0
+    for (let i = 0; i < this.viewModel.questions.length; i++) {
+      if (this.viewModel.isFlagged(i)) {
+        count++
+      }
     }
-    if (this.viewModel.isAnswered(index)) {
-      return CommonConstants.COLOR_SUCCESS
-    }
-    return CommonConstants.COLOR_TEXT_HINT
+    return count
   }
 
-  // 答题卡面板（bindSheet 半模态）：Grid 渲染全卷题号，点击直达该题
+  /** 顶部进度条数值：与原 Progress 的 value/total 同源（当前题序 / 总题数） */
+  private progressValue(): number {
+    const total = this.viewModel.questions.length
+    if (total === 0) {
+      return 0
+    }
+    return (this.viewModel.currentIndex + 1) / total
+  }
+
+  /**
+   * 答题卡格子状态（判定全部来自 ViewModel）：
+   * 当前题蓝框 > 存疑橙 > 已答绿 > 未答灰
+   */
+  private cellState(index: number): CellState {
+    if (index === this.viewModel.currentIndex) {
+      return CellState.CURRENT
+    }
+    if (this.viewModel.isFlagged(index)) {
+      return CellState.FLAGGED
+    }
+    if (this.viewModel.isAnswered(index)) {
+      return CellState.ANSWERED
+    }
+    return CellState.UNANSWERED
+  }
+
+  /** 打开交卷确认弹窗（"确认交卷"才会调用原 submit，未点确认不影响考试状态） */
+  private openSubmitConfirm(): void {
+    try {
+      this.getUIContext().getPromptAction().openCustomDialog({
+        builder: () => {
+          this.submitConfirmDialog()
+        },
+        autoCancel: true,
+        width: '86%',
+        alignment: DialogAlignment.Center
+      }).then((id: number) => {
+        this.dialogId = id
+      }).catch((e: BusinessError) => {
+        logger.warn(`交卷确认弹窗打开失败：code=${e.code}, message=${e.message}`)
+      })
+    } catch (e) {
+      const error = e as BusinessError
+      logger.warn(`交卷确认弹窗不可用：code=${error.code}, message=${error.message}`)
+    }
+  }
+
+  private closeSubmitConfirm(): void {
+    if (this.dialogId < 0) {
+      return
+    }
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(this.dialogId)
+    } catch (e) {
+      const error = e as BusinessError
+      logger.warn(`交卷确认弹窗关闭失败：code=${error.code}, message=${error.message}`)
+    }
+    this.dialogId = -1
+  }
+
+  /** 交卷确认弹窗（P07-提交确认 版式）：统计四列 + 未答提醒 + 双按钮 */
+  @Builder
+  submitConfirmDialog() {
+    Column({ space: 16 }) {
+      Text('确认提交试卷？')
+        .fontSize(Typography.TITLE_1)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+
+      Row({ space: 8 }) {
+        this.ConfirmStat(`${this.viewModel.questions.length}`, '总题数', $r('app.color.text_primary'))
+        this.ConfirmStat(`${this.viewModel.getAnsweredCount()}`, '已答', $r('app.color.status_success'))
+        this.ConfirmStat(`${this.viewModel.questions.length - this.viewModel.getAnsweredCount()}`, '未答',
+          $r('app.color.text_tertiary'))
+        this.ConfirmStat(`${this.flaggedCount()}`, '存疑', $r('app.color.status_warning'))
+      }
+      .width('100%')
+
+      Text(this.viewModel.questions.length - this.viewModel.getAnsweredCount() > 0
+        ? `还有 ${this.viewModel.questions.length - this.viewModel.getAnsweredCount()} 题未作答，提交后未答题按 0 分计算。`
+        : '所有题目均已作答，确认交卷后开始判分。')
+        .fontSize(Typography.BODY_SMALL)
+        .fontColor($r('app.color.text_secondary'))
+        .width('100%')
+
+      Row({ space: 12 }) {
+        ZtButton({
+          text: '继续答题',
+          kind: ButtonKind.SECONDARY,
+          fullWidth: true,
+          onTap: () => {
+            this.closeSubmitConfirm()
+          }
+        })
+          .layoutWeight(1)
+
+        ZtButton({
+          text: '确认交卷',
+          kind: ButtonKind.PRIMARY,
+          fullWidth: true,
+          onTap: () => {
+            this.closeSubmitConfirm()
+            // 事件只转发：交卷与闸门在 ViewModel；跳转由 finishedAttemptId 信号驱动
+            this.viewModel.submit('MANUAL')
+          }
+        })
+          .layoutWeight(1)
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(20)
+    .backgroundColor($r('app.color.bg_card'))
+    .borderRadius(20)
+  }
+
+  @Builder
+  ConfirmStat(value: string, label: string, valueColor: ResourceColor) {
+    Column({ space: 2 }) {
+      Text(value)
+        .fontSize(Typography.NUMBER_MEDIUM)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(valueColor)
+      Text(label)
+        .fontSize(Typography.CAPTION)
+        .fontColor($r('app.color.text_tertiary'))
+    }
+    .layoutWeight(1)
+  }
+
+  // 答题卡面板（bindSheet 半模态）：P07 版式——标题 + 四态图例 + 六列格子 + 底部提交试卷
   @Builder
   AnswerCardSheet() {
-    Column({ space: CommonConstants.SPACE_M }) {
+    Column({ space: 12 }) {
       // 面板头：标题在左、已答计数在右。
       // bindSheet 的系统关闭按钮（showClose: true）固定画在右上角，之前计数正好被 ✕ 压住——
       // 这里给标题行留出 56vp 右内边距，把关闭区让出来，两者不再叠在一起
       Row() {
         Text('答题卡')
-          .fontSize(CommonConstants.FONT_SUBTITLE)
+          .fontSize(Typography.TITLE_1)
           .fontWeight(FontWeight.Bold)
-          .fontColor(CommonConstants.COLOR_TEXT_MAIN)
+          .fontColor($r('app.color.text_primary'))
         Blank()
         Text(`已答 ${this.viewModel.getAnsweredCount()}/${this.viewModel.questions.length}`)
-          .fontSize(CommonConstants.FONT_CAPTION)
-          .fontColor(CommonConstants.COLOR_TEXT_SUB)
+          .fontSize(Typography.CAPTION)
+          .fontColor($r('app.color.text_tertiary'))
       }
       .width('100%')
       .padding({ right: 56 })
 
+      // 图例：四态对照（已答/存疑带计数，与 P07 一致）
+      Row({ space: 12 }) {
+        this.LegendItem($r('app.color.status_success'),
+          `已答 ${this.viewModel.getAnsweredCount()}`, false)
+        this.LegendItem($r('app.color.status_warning'), `存疑 ${this.flaggedCount()}`, false)
+        this.LegendItem($r('app.color.brand_primary'), '当前', true)
+        this.LegendItem($r('app.color.bg_secondary'),
+          `未答 ${this.viewModel.questions.length - this.viewModel.getAnsweredCount()}`, false)
+      }
+      .width('100%')
+
       Grid() {
         ForEach(this.viewModel.questions, (question: QuestionItem, index: number) => {
           GridItem() {
-            Column() {
-              Text(`${index + 1}`)
-                .fontSize(CommonConstants.FONT_BODY)
-                .fontColor($r('app.color.text_on_primary'))
-                .fontWeight(FontWeight.Bold)
-            }
-            .width(CARD_CELL_SIZE)
-            .height(CARD_CELL_SIZE)
-            .justifyContent(FlexAlign.Center)
-            .backgroundColor(this.cardBackground(index))
-            .borderRadius(CommonConstants.RADIUS_CELL)
-            // 蓝框=当前题
-            .borderWidth(index === this.viewModel.currentIndex ? 2 : 0)
-            .borderColor(CommonConstants.COLOR_PRIMARY)
-            .borderStyle(BorderStyle.Solid)
-            .onClick(() => {
-              // 事件只转发：跳题（含边界保护）在 ViewModel
-              this.viewModel.jumpTo(index)
-              this.questionScroller.scrollEdge(Edge.Top)
-              this.showCard = false
+            AnswerCardCell({
+              index: index + 1,
+              state: this.cellState(index),
+              onTap: () => {
+                // 事件只转发：跳题（含边界保护）在 ViewModel
+                this.viewModel.jumpTo(index)
+                this.questionScroller.scrollEdge(Edge.Top)
+                this.showCard = false
+              }
             })
           }
         }, (question: QuestionItem) => question.id)
       }
-      .columnsTemplate('1fr 1fr 1fr 1fr 1fr')
-      .rowsGap(CommonConstants.SPACE_M)
-      .columnsGap(CommonConstants.SPACE_M)
+      .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr')
+      .rowsGap(10)
+      .columnsGap(10)
       .width('100%')
       .layoutWeight(1)
 
-      // 图例：四态对照
-      Row({ space: CommonConstants.SPACE_M }) {
-        this.LegendItem(CommonConstants.COLOR_SUCCESS, '已答')
-        this.LegendItem(CommonConstants.COLOR_WARN, '存疑')
-        this.LegendItem(CommonConstants.COLOR_TEXT_HINT, '未答')
-      }
-      .width('100%')
-      .justifyContent(FlexAlign.Center)
+      // 面板底部提交入口：与顶部"交卷"同样先进确认弹窗，不直接调 submit
+      ZtButton({
+        text: '提交试卷',
+        kind: ButtonKind.PRIMARY,
+        fullWidth: true,
+        disabled: this.viewModel.questions.length === 0,
+        onTap: () => {
+          this.showCard = false
+          this.openSubmitConfirm()
+        }
+      })
+        .margin({ top: 4 })
     }
     .width('100%')
     .height('100%')
-    .padding(CommonConstants.SPACE_M)
+    .padding(16)
   }
 
   @Builder
-  LegendItem(color: ResourceColor, label: string) {
+  LegendItem(color: ResourceColor, label: string, outlined: boolean) {
     Row({ space: 4 }) {
       Column()
         .width(12)
         .height(12)
-        .backgroundColor(color)
+        .backgroundColor(outlined ? $r('app.color.bg_card') : color)
         .borderRadius(3)
+        .borderWidth(outlined ? 1.5 : 0)
+        .borderColor(color)
+        .borderStyle(BorderStyle.Solid)
       Text(label)
-        .fontSize(CommonConstants.FONT_CAPTION)
-        .fontColor(CommonConstants.COLOR_TEXT_SUB)
+        .fontSize(Typography.CAPTION)
+        .fontColor($r('app.color.text_secondary'))
     }
+  }
+
+  /** 存疑胶囊按钮（P06：题干卡右上角）——未标=白底灰描边，已标=橙浅底；翻转状态仍只走 vm.toggleFlag */
+  @Builder
+  FlagPill() {
+    Row({ space: 4 }) {
+      Image($r('app.media.ic_flag'))
+        .width(14)
+        .height(14)
+        .fillColor(this.viewModel.isCurrentFlagged()
+          ? $r('app.color.status_warning') : $r('app.color.text_tertiary'))
+      Text(this.viewModel.isCurrentFlagged() ? '已存疑' : '存疑')
+        .fontSize(Typography.CAPTION)
+        .fontWeight(this.viewModel.isCurrentFlagged() ? FontWeight.Medium : FontWeight.Regular)
+        .fontColor(this.viewModel.isCurrentFlagged()
+          ? $r('app.color.status_warning') : $r('app.color.text_secondary'))
+    }
+    .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+    .borderRadius($r('app.float.radius_pill'))
+    .backgroundColor(this.viewModel.isCurrentFlagged()
+      ? $r('app.color.status_warning_soft') : $r('app.color.bg_card'))
+    .borderWidth(this.viewModel.isCurrentFlagged() ? 0 : 1)
+    .borderColor($r('app.color.line_divider'))
+    .borderStyle(BorderStyle.Solid)
+    .onClick(() => {
+      // 事件只转发：状态翻转与上报在 ViewModel
+      this.viewModel.toggleFlag()
+    })
   }
 
   build() {
     NavDestination() {
       Column() {
-        // ========== 顶部标题区 ==========
+        // ========== 顶部信息区（P06） ==========
         Column() {
-          // 首行：试卷名（左） + 倒计时胶囊（右）
-          // 试卷名在这里是次要信息（作答时看的是题号和倒计时），降到 footnote 13 + 次文本色：
-          // 一是把"第 N 题"的层级让出来，二是 13 号下长卷名实测不再被倒计时挤成省略号
-          Row() {
+          // 首行：返回 + 试卷名 + 交卷入口
+          // 原页无返回入口（靠系统标题栏/物理返回），hideTitleBar 后按 navCtx 弹栈等价补回
+          Row({ space: 4 }) {
+            Image($r('app.media.ic_left'))
+              .width(22)
+              .height(22)
+              .fillColor($r('app.color.text_primary'))
+              .onClick(() => {
+                this.navCtx?.pathStack.pop()
+              })
+
             Text(this.viewModel.paperName)
-              .fontSize(CommonConstants.FONT_CAPTION)
-              .fontColor(CommonConstants.COLOR_TEXT_SUB)
+              .fontSize(Typography.TITLE_2)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)                               // 占满剩余宽度，超长省略
+              .layoutWeight(1)
+              .margin({ left: 4 })
 
-            // 倒计时文本：服务端时间权威，前端每秒只做视觉递减
-            // 版式（iOS 科技风）：警告浅底胶囊 + 时钟符号，替代原来孤零零的一行橙字
-            Row({ space: 4 }) {
-              SymbolGlyph($r('sys.symbol.clock'))
-                .fontSize(14)
-                .fontColor([CommonConstants.COLOR_WARN])
-              Text(formatCountdown(this.viewModel.remainingSeconds))
-                .fontSize(CommonConstants.FONT_CAPTION)
-                .fontColor(CommonConstants.COLOR_WARN)
-                .fontWeight(FontWeight.Bold)
-            }
-            .backgroundColor(CommonConstants.COLOR_WARN_SOFT) // 警告浅底
-            .borderRadius(CommonConstants.RADIUS_CELL)        // 倒计时胶囊圆角 12（参考项目同值）
-            .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-            .margin({ left: CommonConstants.SPACE_M })
+            ZtButton({
+              text: '交卷',
+              kind: ButtonKind.TEXT,
+              disabled: this.viewModel.questions.length === 0,
+              onTap: () => {
+                this.openSubmitConfirm()
+              }
+            })
           }
           .width('100%')
           .alignItems(VerticalAlign.Center)
 
-          // 次行：题号（大） + 已答数（右）
-          // iOS 口径：题量信息用 title2，当前题号用主色而不是警告色，橙色只留给倒计时
+          // 次行：题号（左，当前号主色强调） + 倒计时胶囊（右，CountdownBadge 自带紧张态换色）
           Row() {
             Text() {
               Span('第 ')
               Span(`${this.viewModel.currentIndex + 1}`)
-                .fontColor(CommonConstants.COLOR_PRIMARY)
+                .fontSize(Typography.TITLE_1)
+                .fontColor($r('app.color.brand_primary'))
                 .fontWeight(FontWeight.Bold)
-              Span(' 题 / 共 ')
-              Span(`${this.viewModel.questions.length}`)
-                .fontColor(CommonConstants.COLOR_TEXT_SUB)
-              Span(' 题')
+              Span(` / ${this.viewModel.questions.length} 题`)
             }
-            .fontSize(CommonConstants.FONT_SUBTITLE)
-            .fontColor(CommonConstants.COLOR_TEXT_SUB)
+            .fontSize(Typography.BODY)
+            .fontColor($r('app.color.text_secondary'))
 
             Blank()
 
-            // 已答数来自 ViewModel 的既有派生方法，这里只取值展示
-            Text(`已答 ${this.viewModel.getAnsweredCount()}`)
-              .fontSize(CommonConstants.FONT_CAPTION)
-              .fontColor(CommonConstants.COLOR_TEXT_HINT)
+            CountdownBadge({ seconds: this.viewModel.remainingSeconds })
           }
           .width('100%')
-          .alignItems(VerticalAlign.Bottom)
-          .margin({ top: CommonConstants.SPACE_M })
+          .alignItems(VerticalAlign.Center)
+          .margin({ top: 12 })
 
           // 进度条：整卷装载后才出现（value/total 全是 ViewModel 已有状态，纯展示）
-          // 轨道用科技青浅底而不是中性灰：与蓝色进度填充同冷色相，读起来是"一条进度"而不是"一条灰杠"
           if (this.viewModel.questions.length > 0) {
-            Progress({
-              value: this.viewModel.currentIndex + 1,
-              total: this.viewModel.questions.length,
-              type: ProgressType.Linear
-            })
-              .color(CommonConstants.COLOR_PRIMARY)
-              .backgroundColor(CommonConstants.COLOR_CYAN_SOFT)
-              .width('100%')
-              .height(6)
-              .margin({ top: CommonConstants.SPACE_M })
+            ZtProgressBar({ value: this.progressValue() })
+              .margin({ top: 12 })
           }
         }
         .width('100%')
-        .padding(CommonConstants.SPACE_M)
+        .padding(16)
 
         // ========== 中部题目区域 ==========
         // 题干与选项可纵向滚动：长题/大字号下内容不被底部按钮区挤掉
@@ -298,98 +462,64 @@ export struct ExamDetailPage {
                 LoadingProgress()
                   .width(40)
                   .height(40)
+                  .color($r('app.color.brand_primary'))
                 Text(this.viewModel.errorMessage !== '' ? this.viewModel.errorMessage : '正在开考...')
-                  .fontSize(CommonConstants.FONT_CAPTION)
-                  .fontColor(CommonConstants.COLOR_TEXT_SUB)
-                  .margin({ top: CommonConstants.SPACE_M })
+                  .fontSize(Typography.BODY_SMALL)
+                  .fontColor($r('app.color.text_secondary'))
+                  .margin({ top: 12 })
               }
               .width('100%')
               .justifyContent(FlexAlign.Center)
             } else {
-              // 题干卡（iOS 分组卡口径）：题型/分值 chip 与题干装进一张白卡，选项留在卡外——
-              // 读题区与作答区在版式上分成两层，不再是一路平铺到屏幕底
+              // 题干卡（P06）：题型标签 + 存疑胶囊在卡顶，题干在卡内
               Column() {
-                // 题型标签 + 分值标签（换算逻辑在 ViewModel；版式改为浅底填充，不再描边）
-                Row({ space: 8 }) {
-                  Text(this.viewModel.getTypeLabel(this.viewModel.questions[this.viewModel.currentIndex].type))
-                    .fontSize(CommonConstants.FONT_CAPTION)
-                    .fontColor(CommonConstants.COLOR_PRIMARY)
-                    .backgroundColor(CommonConstants.COLOR_PRIMARY_SOFT)  // 主色浅底
-                    .borderRadius(CommonConstants.RADIUS_CHIP)
-                    .padding({ left: 10, right: 10, top: 3, bottom: 3 })
-
-                  // 分值 chip 换靛色浅底：与题型 chip 拉开一档，两个标签不再同色挤在一起
-                  Text(`${this.viewModel.questions[this.viewModel.currentIndex].score} 分`)
-                    .fontSize(CommonConstants.FONT_CAPTION)
-                    .fontColor(CommonConstants.COLOR_ACCENT_INDIGO)
-                    .backgroundColor(CommonConstants.COLOR_INDIGO_SOFT)     // 靛色浅底
-                    .borderRadius(CommonConstants.RADIUS_CHIP)
-                    .padding({ left: 10, right: 10, top: 3, bottom: 3 })
+                Row() {
+                  ZtTag({
+                    text: this.viewModel.getTypeLabel(this.viewModel.questions[this.viewModel.currentIndex].type),
+                    tone: TagTone.BLUE
+                  })
+                  Blank()
+                  this.FlagPill()
                 }
+                .width('100%')
                 .alignItems(VerticalAlign.Center)
 
-                // 题干内容
+                // 题干内容（字号偏移沿用全局字号设置）
                 Text(this.viewModel.questions[this.viewModel.currentIndex].content)
-                  .fontSize(CommonConstants.FONT_BODY + this.font.fontSize)
-                  .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-                  .lineHeight(24)
-                  .margin({ top: CommonConstants.SPACE_M })
+                  .fontSize(Typography.BODY_STEM + this.font.fontSize)
+                  .fontColor($r('app.color.text_primary'))
+                  .lineHeight(26)
+                  .margin({ top: 12 })
                   .width('100%')
               }
               .width('100%')
               .alignItems(HorizontalAlign.Start)
-              .padding(CommonConstants.SPACE_M)
-              .backgroundColor(CommonConstants.COLOR_BG_CARD)
-              .borderRadius(CommonConstants.RADIUS_CARD)
-              .shadow({ radius: 12, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 3 })
+              .padding(16)
+              .backgroundColor($r('app.color.bg_card'))
+              .borderRadius($r('app.float.radius_card'))
+              .shadow({ radius: 8, color: $r('app.color.card_shadow'), offsetX: 0, offsetY: 2 })
 
-              // 选项列表：单选/判断渲染 Radio，多选渲染 Checkbox；
+              // 选项列表：OptionCard 未选/已选两态；
               // 选中态与点选语义统一由 ViewModel 的 answers 事实源派生
+              // （多选 toggle 与单选替换都由 vm.selectOption 处理，View 不再分 Radio/Checkbox）
               ForEach(this.viewModel.questions[this.viewModel.currentIndex].options, (option: OptionItem) => {
-                Row() {
-                  if (this.viewModel.isCurrentMulti()) {
-                    Checkbox()
-                      .select(this.viewModel.isChecked(option.label))
-                      .onChange((isChecked: boolean) => {
-                        // 事件只转发：toggle 语义与实时保存由 ViewModel 处理
-                        this.viewModel.selectOption(option.label)
-                      })
-                  } else {
-                    Radio({ value: option.label, group: `q_${this.viewModel.currentIndex}` })
-                      .checked(this.viewModel.isChecked(option.label))
-                      .onChange((isChecked: boolean) => {
-                        if (isChecked) {
-                          // 事件只转发：替换语义与实时保存由 ViewModel 处理
-                          this.viewModel.selectOption(option.label)
-                        }
-                      })
+                OptionCard({
+                  label: option.label,
+                  content: option.content,
+                  multiple: this.viewModel.isCurrentMulti(),
+                  state: this.viewModel.isChecked(option.label) ? OptionState.SELECTED : OptionState.NORMAL,
+                  fontOffset: this.font.fontSize,
+                  onTap: () => {
+                    // 事件只转发：选中语义与实时保存由 ViewModel 处理
+                    this.viewModel.selectOption(option.label)
                   }
-                  // 占满剩余宽度：长选项自动换行，不再被屏幕右缘裁掉
-                  Text(`${option.label}. ${option.content}`)
-                    .fontSize(CommonConstants.FONT_BODY + this.font.fontSize)
-                    .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-                    .lineHeight(24)
-                    .wordBreak(WordBreak.BREAK_WORD)
-                    .layoutWeight(1)
-                    .margin({ left: 8 })
-                }
-                .width('100%')
-                .alignItems(VerticalAlign.Top)
-                .margin({ top: CommonConstants.SPACE_M })
-                // 选项卡（参考 OptionRow）：未选=白底 + 1vp 分隔线；选中=主色浅底 + 1.5vp 主色描边
-                // 选中与否仍只问 ViewModel（isChecked），View 不加判断
-                .backgroundColor(this.viewModel.isChecked(option.label)
-                  ? CommonConstants.COLOR_PRIMARY_SOFT : CommonConstants.COLOR_BG_CARD)
-                .borderWidth(this.viewModel.isChecked(option.label) ? 1.5 : 1)
-                .borderColor(this.viewModel.isChecked(option.label)
-                  ? CommonConstants.COLOR_PRIMARY : CommonConstants.COLOR_DIVIDER)
-                .borderRadius(CommonConstants.RADIUS_FIELD)
-                .padding(CommonConstants.SPACE_M)
+                })
+                  .margin({ top: 12 })
               }, (option: OptionItem) => `${this.viewModel.currentIndex}_${option.label}`)
             }
           }
           .width('100%')
-          .padding(CommonConstants.SPACE_M)
+          .padding(16)
         }
         .width('100%')
         .layoutWeight(1)
@@ -398,94 +528,57 @@ export struct ExamDetailPage {
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
 
-        // ========== 底部操作区 ==========
-        Column() {
-          // 四等分按钮行：Button 自带的水平内边距在窄列里会把"标记存疑"挤成"标记…"，
-          // 这里显式把内边距收到 2vp，四行标签都能整词显示（文案本身一个字没改）
-          Row({ space: CommonConstants.SPACE_M }) {
-            Button('上一题')
-              .type(ButtonType.Capsule)
-              .layoutWeight(1)
-              .padding({ left: 2, right: 2 })
-              .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
-              .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-              .fontSize(CommonConstants.FONT_CAPTION)
-              .enabled(this.viewModel.currentIndex > 0)
-              .onClick(() => {
-                // 事件只转发：边界保护在 ViewModel
-                this.viewModel.prevQuestion()
-                this.questionScroller.scrollEdge(Edge.Top)
-              })
-
-            Button('下一题')
-              .type(ButtonType.Capsule)
-              .layoutWeight(1)
-              .padding({ left: 2, right: 2 })
-              .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
-              .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-              .fontSize(CommonConstants.FONT_CAPTION)
-              .enabled(this.viewModel.currentIndex < this.viewModel.questions.length - 1)
-              .onClick(() => {
-                // 事件只转发：边界保护在 ViewModel
-                this.viewModel.nextQuestion()
-                this.questionScroller.scrollEdge(Edge.Top)
-              })
-
-            // 标记存疑：已存疑时按钮换文案与强调色（状态由 ViewModel 判定）
-            // 未存疑给警告色浅底（而不是和导航按钮同款灰底）：这一行里它是唯一的"状态动作"，
-            // 该和上一题/下一题/答题卡这三个纯导航按钮分开权重
-            Button(this.viewModel.isCurrentFlagged() ? '已存疑' : '标记存疑')
-              .type(ButtonType.Capsule)
-              .layoutWeight(1)
-              .padding({ left: 2, right: 2 })
-              .backgroundColor(this.viewModel.isCurrentFlagged()
-                ? CommonConstants.COLOR_WARN : CommonConstants.COLOR_WARN_SOFT)
-              .fontColor(this.viewModel.isCurrentFlagged() ? $r('app.color.text_on_primary') : CommonConstants.COLOR_WARN)
-              .fontSize(CommonConstants.FONT_CAPTION)
-              .onClick(() => {
-                // 事件只转发：状态翻转与上报在 ViewModel
-                this.viewModel.toggleFlag()
-              })
-
-            Button('答题卡')
-              .type(ButtonType.Capsule)
-              .layoutWeight(1)
-              .padding({ left: 2, right: 2 })
-              .backgroundColor(CommonConstants.COLOR_BG_SUBTLE)
-              .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-              .fontSize(CommonConstants.FONT_CAPTION)
-              .onClick(() => {
-                this.showCard = true
-              })
+        // ========== 底部操作区（P06）：答题卡入口 + 上一题 / 下一题 ==========
+        Row({ space: 16 }) {
+          Column({ space: 2 }) {
+            Image($r('app.media.ic_grid'))
+              .width(20)
+              .height(20)
+              .fillColor($r('app.color.brand_primary'))
+            Text('答题卡')
+              .fontSize(Typography.CAPTION)
+              .fontColor($r('app.color.text_secondary'))
           }
-          .width('100%')
+          .onClick(() => {
+            this.showCard = true
+          })
 
-          // 主行动按钮：iOS 科技风 = 蓝→靛对角渐变胶囊 + 冷色辉光
-          Button('提交试卷')
-            .width('100%')
-            .height(CommonConstants.BTN_HEIGHT)
-            .borderRadius(CommonConstants.RADIUS_PILL)
-            .fontSize(CommonConstants.FONT_BODY)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_on_primary'))
-            .linearGradient({
-              angle: 135,
-              colors: [[CommonConstants.GRADIENT_START, 0], [CommonConstants.GRADIENT_END, 1]]
-            })
-            .shadow({ radius: 16, color: CommonConstants.COLOR_CARD_SHADOW, offsetX: 0, offsetY: 6 })
-            .margin({ top: CommonConstants.SPACE_M })
-            .enabled(this.viewModel.questions.length > 0)
-            .onClick(() => {
-              // 事件只转发：交卷与闸门在 ViewModel；跳转由 finishedAttemptId 信号驱动
-              this.viewModel.submit('MANUAL')
-            })
+          ZtButton({
+            text: '上一题',
+            kind: ButtonKind.SECONDARY,
+            fullWidth: true,
+            disabled: this.viewModel.currentIndex <= 0,
+            onTap: () => {
+              // 事件只转发：边界保护在 ViewModel
+              this.viewModel.prevQuestion()
+              this.questionScroller.scrollEdge(Edge.Top)
+            }
+          })
+            .layoutWeight(1)
+
+          ZtButton({
+            text: '下一题',
+            kind: ButtonKind.PRIMARY,
+            fullWidth: true,
+            disabled: this.viewModel.currentIndex >= this.viewModel.questions.length - 1,
+            onTap: () => {
+              // 事件只转发：边界保护在 ViewModel
+              this.viewModel.nextQuestion()
+              this.questionScroller.scrollEdge(Edge.Top)
+            }
+          })
+            .layoutWeight(1)
         }
         .width('100%')
-        .padding(CommonConstants.SPACE_M)
+        .alignItems(VerticalAlign.Center)
+        .padding(16)
+        .backgroundColor($r('app.color.bg_card'))
+        .borderWidth({ top: 1 })
+        .borderColor($r('app.color.line_divider'))
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(CommonConstants.COLOR_BG_PAGE)
+      .backgroundColor($r('app.color.bg_page'))
       // 答题卡半模态面板
       .bindSheet($$this.showCard, this.AnswerCardSheet(), {
         height: SheetSize.MEDIUM,
@@ -495,7 +588,8 @@ export struct ExamDetailPage {
     }
     .hideTitleBar(true)
     .onReady((context: NavDestinationContext) => {
-      // onReady 每次导航进入只触发一次：取路由参数（paperId）开考/续考
+      // onReady 每次导航进入只触发一次：存上下文供返回弹栈，再取路由参数（paperId）开考/续考
+      this.navCtx = context
       // SDK 中 NavPathInfo.param 声明为 unknown（ArkTS 禁止 unknown 类型），故按契约强转为 string
       const paperId = context.pathInfo?.param as string
       this.viewModel.startExam(paperId === undefined ? '' : paperId)
