@@ -1,35 +1,18 @@
 /**
- * ExamSubjectPage — 考试科目页组件（View 层）
+ * ExamSubjectPage — 考试科目页组件（View 层）— 实训 8-4 协作卡 C，按设计稿 P04 手机 sm 还原
  *
- * 【作用】
- *   按科目分组展示试卷，两列网格展示科目卡片。
- *   被 MainPage.ets 通过 import 引入，放在 TabContent 中调用。
- *
- * 【分层职责（View 层）】
- *   零业务判断：科目分组数据全部来自 SubjectViewModel；
- *   事件只转发：点击卡片 → 导航 push 留在本层（卡片组件内）；
- *   状态持有：用 @Local 持有 viewModel 实例，@Trace 字段变更自动刷新 UI。
- *
- * 【域根结构（必须原样保留）】
- *   Navigation(examStack) 自持子栈 + ExamRouter 域内路由注册。
- *
- * 【关键概念】
- *   @ComponentV2 : 声明组件
- *   export struct : 导出组件，外部才能 import
- *   @Local       : 组件内部状态变量（此处持有 ViewModel 实例）
- *   Grid/GridItem : 网格布局组件，按行列排列项目
- *   columnsTemplate : 定义网格列数及比例（'1fr 1fr' = 两列等宽）
- *   ForEach      : 循环渲染，key 用科目唯一名
+ * 【只换外观、不动逻辑】
+ *   零业务判断不变：科目分组数据全部来自 SubjectViewModel；aboutToAppear → loadCategories 不变；
+ *   域根结构原样保留：Navigation(examStack) 自持子栈 + ExamRouter 域内路由注册；
+ *   点击卡片 → push 考卷列表的跳转逻辑从 ExamSubjectCard 移入本页（目标栈、路由名、参数不变）。
+ *   元素一律使用 common 组件：TitleBar（大标题态 showBack:false）、SubjectTile。
+ *   ExamSubjectCard.ets 不再引用（不删除）。
  */
-import { CommonConstants } from '@zhititong/common'
-import { RouteConstants } from '@zhititong/common'
-import { CategoryGroup } from '@zhititong/common'
-import { ExamSubjectCard } from './ExamSubjectCard'
+import { RouteConstants, CategoryGroup, TitleBar, SubjectTile, Typography } from '@zhititong/common'
 import { ExamListPage } from './ExamListPage'
 import { SubjectViewModel } from '../viewModel/SubjectViewModel'
 
 // ===== 考试科目页主组件（导出给外部使用）=====
-// export 是必须的！没有它 MainPage 就 import 不到
 @ComponentV2
 export struct ExamSubjectPage {
   // 三级导航：Exam 域自持子栈
@@ -43,6 +26,27 @@ export struct ExamSubjectPage {
     this.viewModel.loadCategories()
   }
 
+  /**
+   * 科目图标映射（协作卡 C 要求，写在页面私有方法）：
+   * HarmonyOS→subject_01、ArkTS 语言→subject_02、ArkUI 界面开发→subject_03、
+   * Stage 模型→subject_04、网络与数据→subject_05，其余→subject_01
+   */
+  private subjectIcon(name: string): ResourceStr {
+    if (name === 'ArkTS 语言') {
+      return $r('app.media.subject_02')
+    }
+    if (name === 'ArkUI 界面开发') {
+      return $r('app.media.subject_03')
+    }
+    if (name === 'Stage 模型') {
+      return $r('app.media.subject_04')
+    }
+    if (name === '网络与数据') {
+      return $r('app.media.subject_05')
+    }
+    return $r('app.media.subject_01')
+  }
+
   // Exam 域内路由注册
   @Builder
   ExamRouter(name: string, param: Object) {
@@ -54,35 +58,44 @@ export struct ExamSubjectPage {
   build() {
     Navigation(this.examStack) {
       Column() {
-        // ===== 顶部标题 =====
-        // 与首页同口径：页面级大标题用 FONT_TITLE（iOS largeTitle 30），标题区靠顶
-        Text('考试科目')
-          .fontSize(CommonConstants.FONT_TITLE)              // 字号 30
-          .fontWeight(FontWeight.Bold)                        // 加粗
-          .fontColor(CommonConstants.COLOR_TEXT_MAIN)
-          .width('100%')
+        // ===== 顶部：大标题态 TitleBar（无返回）+ 副标题（按 P04 画板文案） =====
+        TitleBar({ title: '刷题', showBack: false })
 
-        // ===== 科目网格 =====
-        // Grid 网格布局，columnsTemplate 定义列数及比例
-        // '1fr 1fr' 表示两列等宽（fr = fraction，等分剩余空间）
+        Text('选择认证科目，进入后挑一套试卷开始模拟')
+          .fontSize(Typography.BODY_SMALL)
+          .fontColor($r('app.color.text_secondary'))
+          .width('100%')
+          .padding({ left: 16, right: 16 })
+          .margin({ top: 4, bottom: 16 })
+
+        // ===== 科目网格：两列等宽，格子用 SubjectTile =====
         Grid() {
-          // ForEach 遍历科目列表，每个科目生成一个 GridItem 卡片（数据来自 ViewModel）
           ForEach(this.viewModel.categories, (group: CategoryGroup) => {
             GridItem() {
-              ExamSubjectCard({ group: group })              // 向子组件传入 group 参数
+              SubjectTile({
+                name: group.categoryName,
+                paperCount: group.count,
+                icon: this.subjectIcon(group.categoryName),
+                onTap: () => {
+                  // 域内跳转：push 到 examStack，底部 Tab 仍然可见（原 ExamSubjectCard 逻辑移入）
+                  this.examStack.pushPathByName(RouteConstants.EXAM_LIST, group.categoryName)
+                }
+              })
             }
-          }, (group: CategoryGroup) => group.categoryName)   // 用科目名做唯一 key
+          }, (group: CategoryGroup) => group.categoryName)
         }
-        .columnsTemplate('1fr 1fr')                          // 两列等宽
-        .rowsGap(CommonConstants.SPACE_M)                    // 行间距 16
-        .columnsGap(CommonConstants.SPACE_M)                 // 列间距 16
+        .columnsTemplate('1fr 1fr')
+        .rowsGap(12)
+        .columnsGap(12)
         .width('100%')
-        .margin({ top: CommonConstants.SPACE_L })            // 与标题间距 24
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+        .padding({ left: 16, right: 16, bottom: 16 })
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(CommonConstants.COLOR_BG_PAGE)         // 页面背景（iOS grouped）
-      .padding(CommonConstants.SPACE_M)                       // 整体内边距 16
+      .alignItems(HorizontalAlign.Start)
+      .backgroundColor($r('app.color.bg_page'))
     }
     .navDestination(this.ExamRouter)
     .hideTitleBar(true)
