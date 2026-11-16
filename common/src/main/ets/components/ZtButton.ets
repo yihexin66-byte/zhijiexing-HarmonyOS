@@ -20,6 +20,8 @@ export struct ZtButton {
   @Param disabled: boolean = false
   @Param loading: boolean = false
   @Param fontOffset: number = 0
+  // 8-4 页面还原补充：设计稿退出登录/交卷等主操作为通栏按钮，默认仍按内容宽
+  @Param fullWidth: boolean = false
   @Event onTap: () => void = () => {}
 
   private bgColor(): ResourceColor {
@@ -60,6 +62,7 @@ export struct ZtButton {
       }
     }
     .height(44)
+    .width(this.fullWidth ? '100%' : 'auto')
     .padding({ left: 24, right: 24 })
     .justifyContent(FlexAlign.Center)
     .backgroundColor(this.bgColor())
