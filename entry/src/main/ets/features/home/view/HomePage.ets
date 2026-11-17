@@ -10,8 +10,12 @@
  *   viewModel.banners（旧占位 3 图）不再被 View 消费，VM 代码未动。
  *   元素一律使用 common 组件：PaperSummaryCard。PaperCard.ets 不再引用（不删除）。
  *   拿不准：P03 仅第 1 帧叠加文案可读，2~6 帧文案按位图主题推断，已登记交付表。
+ *   实训 8-5 卡B：只用 bp.pick 调数值——页边距 16/24/32、Banner displayCount 1/2/2 +
+ *   itemSpace 0/16/16 + 高度 160/140/214（sm 保持 8-4 的 160 与顶部 8，守住"手机不变"红线）、
+ *   推荐 List.lanes 1/2/3（列间距 16、行间距 12/12/16）。数据与导航逻辑零改动。
  */
-import { SessionManager, SessionUser, PaperSummaryCard, Typography } from '@zhititong/common'
+import { SessionManager, SessionUser, PaperSummaryCard, Typography,
+  BreakpointState, BreakpointSystem } from '@zhititong/common'
 import { RecommendedPaperItem } from '../model/BannerModel'
 import { HomeViewModel } from '../viewModel/HomeViewModel'
 
@@ -34,6 +38,9 @@ export struct HomePage {
 
   // 页面所有状态都在 ViewModel 上（@Local 持有实例）
   @Local viewModel: HomeViewModel = new HomeViewModel()
+
+  // 断点（只读，8-5 卡B：只用 bp.pick 调数值，不改结构）
+  @Local bp: BreakpointState = BreakpointSystem.getState()
 
   // 问候行用的用户名：直读运行态会话（与 MinePage 取的是同一个 SessionUser 实例）
   // 只做展示绑定，不判登录态、不触发任何请求——首页本来就是登录后才会进入的 Tab
@@ -96,7 +103,7 @@ export struct HomePage {
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
-          .padding({ top: 8 })
+          .padding({ top: this.bp.pick(8, 12, 16) })
 
           // ===== Banner 轮播：6 张设计稿位图 + 叠加文字，保留自动播放 =====
           Swiper() {
@@ -130,7 +137,10 @@ export struct HomePage {
           .autoPlay(true)
           .interval(3000)
           .indicator(true)
-          .height(160)
+          // 8-5：md / lg 两张并排；sm 高度与间距保持 8-4（160 / 0），大屏按稿 140 / 214、itemSpace 16
+          .displayCount(this.bp.pick(1, 2, 2))
+          .itemSpace(this.bp.pick(0, 16, 16))
+          .height(this.bp.pick(160, 140, 214))
           .borderRadius($r('app.float.radius_card'))
           .clip(true)
 
@@ -142,7 +152,8 @@ export struct HomePage {
             .width('100%')
 
           // 每行一张独立白卡：直接用 PaperSummaryCard（原分组大卡容器按稿取消）
-          List({ space: 12 }) {
+          // 8-5：lg/md 多列 lanes（1/2/3，列间距 16），行间距 sm/md 12、lg 16
+          List({ space: this.bp.pick(12, 12, 16) }) {
             ForEach(this.viewModel.recommendPapers, (item: RecommendedPaperItem) => {
               ListItem() {
                 PaperSummaryCard({
@@ -164,13 +175,14 @@ export struct HomePage {
             }, (item: RecommendedPaperItem) => item.paper.id)
           }
           .width('100%')
+          .lanes(this.bp.pick(1, 2, 3), 16)
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
         }
         .constraintSize({ minHeight: '100%' })
         .justifyContent(FlexAlign.Start)
         .width('100%')
-        .padding({ left: 16, right: 16, bottom: 16 })
+        .padding({ left: this.bp.pick(16, 24, 32), right: this.bp.pick(16, 24, 32), bottom: 16 })
         .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
