@@ -1,0 +1,11 @@
+{
+  "module": {
+    "name": "exam",
+    "type": "har",
+    "deviceTypes": [
+      "phone",
+      "tablet"
+    ],
+    "routerMap": "$profile:route_map"
+  }
+}

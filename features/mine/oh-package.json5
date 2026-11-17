@@ -1,0 +1,11 @@
+{
+  "name": "@zhititong/mine",
+  "version": "1.0.0",
+  "description": "智题通我的模块：我的页、考试记录、我的证书",
+  "main": "Index.ets",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "@zhititong/common": "file:../../common"
+  }
+}

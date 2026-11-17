@@ -1,0 +1,12 @@
+{
+  "routerMap": [
+    {
+      "name": "app.Login",
+      "pageSourceFile": "src/main/ets/view/LoginPage.ets",
+      "buildFunction": "LoginPageBuilder",
+      "data": {
+        "description": "登录 / 注册"
+      }
+    }
+  ]
+}

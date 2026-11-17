@@ -1,0 +1,12 @@
+{
+  "routerMap": [
+    {
+      "name": "app.Main",
+      "pageSourceFile": "src/main/ets/pages/MainPage.ets",
+      "buildFunction": "MainPageBuilder",
+      "data": {
+        "description": "主页面（Tab 装配）"
+      }
+    }
+  ]
+}

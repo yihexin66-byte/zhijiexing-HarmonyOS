@@ -1,0 +1,11 @@
+{
+  "name": "@zhititong/exam",
+  "version": "1.0.0",
+  "description": "智题通考试模块：科目、考卷、答题、成绩、回顾、记录、证书",
+  "main": "Index.ets",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "@zhititong/common": "file:../../common"
+  }
+}

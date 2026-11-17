@@ -1,0 +1,16 @@
+{
+  "name": "default",
+  "version": "1.0.0",
+  "description": "Please describe the basic information.",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "@zhititong/common": "file:../../common",
+    "@zhititong/login": "file:../../features/login",
+    "@zhititong/home": "file:../../features/home",
+    "@zhititong/exam": "file:../../features/exam",
+    "@zhititong/mine": "file:../../features/mine"
+  }
+}
+
