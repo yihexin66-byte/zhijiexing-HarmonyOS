@@ -8,9 +8,14 @@
  *   字号行由 Select 改为 SettingRow 下拉值态 + bindMenu 五档菜单。
  *   设计稿无「我的收藏 / 错题本」两行（原为无跳转死占位），按稿移除渲染。
  *   AI 备考助教：工程主线无 AssistantEntry 组件（项目7 功能未在本线），按稿渲染为纯展示占位。
+ *   实训 8-5 卡C：照刷题分栏精讲——md / lg Navigation Split（navBarWidth pick(300,300,340)），
+ *   右栏默认显示考试记录；分栏时 replacePathByName 原地替换、sm 仍 pushPathByName（可返回）；
+ *   左栏当前右栏显示的 SettingRow 传 selected（SettingRow 唯一新增参数）；页边距 pick(16,24,32)。
+ *   sm 外观与 8-4 完全一致；断点只读，不自行监听窗口尺寸。
  */
 import { FontSetting, FONT_LEVELS, FontLevel, StateKeys, SessionManager, SessionUser, RouteConstants,
-  Typography, SettingRow, ZtButton, ButtonKind } from '@zhititong/common'
+  Typography, SettingRow, ZtButton, ButtonKind,
+  BreakpointState, BreakpointSystem, Breakpoints } from '@zhititong/common'
 import { PersistenceV2 } from '@kit.ArkUI'
 import { MineViewModel } from '../viewModel/MineViewModel'
 import { AttemptRecordPage } from './AttemptRecordPage'
@@ -34,6 +39,55 @@ export struct MinePage {
 
   // 字号五档菜单的受控显隐（SettingRow 下拉值态点击打开）
   @Local showFontMenu: boolean = false
+
+  // 断点（只读）：sm 栈式，md / lg 分栏
+  @Local bp: BreakpointState = BreakpointSystem.getState()
+
+  // 分栏时右栏正在显示的页签（'record' / 'cert'），用于左栏 SettingRow 高亮
+  @Local selectedKey: string = ''
+
+  private isSplit(): boolean {
+    return this.bp.current !== Breakpoints.SM
+  }
+
+  // 断点变化时：分栏右栏不能空着，默认显示考试记录；已有页面则同步左栏高亮
+  @Monitor('bp.current')
+  onLayoutChanged(): void {
+    this.ensureDetail()
+  }
+
+  private ensureDetail(): void {
+    if (!this.isSplit()) {
+      return
+    }
+    if (this.mineStack.size() === 0) {
+      this.selectedKey = 'record'
+      this.mineStack.pushPathByName(RouteConstants.ATTEMPT_RECORD, null)
+      return
+    }
+    this.syncSelected()
+  }
+
+  // 左栏高亮跟随子栈栈顶（sm 切到分栏时停在记录/证书页也能对上高亮）
+  private syncSelected(): void {
+    const names: string[] = this.mineStack.getAllPathName()
+    const top: string = names.length > 0 ? names[names.length - 1] : ''
+    if (top === RouteConstants.CERTIFICATE) {
+      this.selectedKey = 'cert'
+    } else if (top === RouteConstants.ATTEMPT_RECORD) {
+      this.selectedKey = 'record'
+    }
+  }
+
+  // 打开记录 / 证书：分栏时右栏原地替换（不叠页），栈式时压栈（可返回）
+  private openMine(route: string, key: string): void {
+    this.selectedKey = key
+    if (this.isSplit()) {
+      this.mineStack.replacePathByName(route, null)
+    } else {
+      this.mineStack.pushPathByName(route, null)
+    }
+  }
 
   /**
    * 当前档位文案（SettingRow 下拉值态显示）
@@ -102,14 +156,15 @@ export struct MinePage {
         .width('100%')
         .padding({ top: 8 })
 
-        // ===== 分组一：考试记录 / 我的证书（跳转态 SettingRow） =====
+        // ===== 分组一：考试记录 / 我的证书（跳转态 SettingRow；分栏时选中行高亮） =====
         Column() {
           SettingRow({
             icon: $r('app.media.ic_history'),
             title: '考试记录',
             fontOffset: this.font.fontSize,
+            selected: this.isSplit() && this.selectedKey === 'record',
             onTap: () => {
-              this.mineStack.pushPathByName(RouteConstants.ATTEMPT_RECORD, null)
+              this.openMine(RouteConstants.ATTEMPT_RECORD, 'record')
             }
           })
           Divider().strokeWidth(0.5).color($r('app.color.line_divider')).margin({ left: 48 })
@@ -117,8 +172,9 @@ export struct MinePage {
             icon: $r('app.media.ic_award'),
             title: '我的证书',
             fontOffset: this.font.fontSize,
+            selected: this.isSplit() && this.selectedKey === 'cert',
             onTap: () => {
-              this.mineStack.pushPathByName(RouteConstants.CERTIFICATE, null)
+              this.openMine(RouteConstants.CERTIFICATE, 'cert')
             }
           })
         }
@@ -197,12 +253,14 @@ export struct MinePage {
       }
       .width('100%')
       .height('100%')
-      .padding({ left: 16, right: 16, bottom: 16 })
+      .padding({ left: this.bp.pick(16, 24, 32), right: this.bp.pick(16, 24, 32), bottom: 16 })
       .alignItems(HorizontalAlign.Start)
       .backgroundColor($r('app.color.bg_page'))
     }
     .navDestination(this.MineRouter)
     .hideTitleBar(true)
-    .mode(NavigationMode.Stack)
+    // 一多写法②：导航模式随断点——sm 栈式，md / lg 分栏（左「我的」、右记录/证书）
+    .mode(this.isSplit() ? NavigationMode.Split : NavigationMode.Stack)
+    .navBarWidth(this.bp.pick(300, 300, 340))
   }
 }
