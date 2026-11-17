@@ -8,9 +8,22 @@
  *   目标栈（@Consumer('pageStack')）、路由名（EXAM_DETAIL）与参数（paper.id）不变；
  *   maxAttempts=0 是"不限次数"哨兵值的契约处理保留在 attemptText 文案里。
  *   元素一律使用 common 组件：TitleBar（返回态）、PaperListRow、EmptyState（NO_PAPER）。
+ *   实训 8-5：右栏感知分栏——md / lg（分栏右栏）不显示返回标题栏，改大标题 + 统计副题；
+ *   考卷列表 lg 两列（List.lanes）；间距用 bp.pick。sm 外观与 8-4 完全一致。
  *   旧行组件 ExamPaperRow（本文件内联）不再保留；ExamSubjectCard.ets 不再引用不删除。
  */
-import { RouteConstants, PaperInfo, TitleBar, PaperListRow, EmptyState, EmptyKind, Typography } from '@zhititong/common'
+import {
+  RouteConstants,
+  PaperInfo,
+  TitleBar,
+  PaperListRow,
+  EmptyState,
+  EmptyKind,
+  Typography,
+  BreakpointState,
+  BreakpointSystem,
+  Breakpoints
+} from '@zhititong/common'
 import { ExamListViewModel } from '../viewModel/ExamListViewModel'
 
 // ===== 考卷列表页主组件（导出给 ExamRouter 使用）=====
@@ -19,11 +32,18 @@ export struct ExamListPage {
   // 页面所有状态都在 ViewModel 上（@Local 持有实例）
   @Local viewModel: ExamListViewModel = new ExamListViewModel()
 
+  // 断点（只读）：sm 栈式带返回标题栏，md / lg 处于分栏右栏改大标题
+  @Local bp: BreakpointState = BreakpointSystem.getState()
+
   // 沉浸式详情：跨层级直取根栈，push 后盖住底部 Tab（原行组件的写法移到页面层）
   @Consumer('pageStack') pageStack: NavPathStack = new NavPathStack()
 
   // onReady 拿到的路由上下文：TitleBar 返回用它的栈 pop，等价于原系统标题栏返回
   private navCtx: NavDestinationContext | undefined = undefined
+
+  private isSplit(): boolean {
+    return this.bp.current !== Breakpoints.SM
+  }
 
   /**
    * 已考次数文案（契约语义：maxAttempts 为 0 是"不限次数"的哨兵值，不能原样渲染成 "已考 2/0 次"）
@@ -38,14 +58,29 @@ export struct ExamListPage {
   build() {
     NavDestination() {
       Column() {
-        // ===== 顶部：返回态 TitleBar，标题为科目名（原 .title(viewModel.categoryName) 口径） =====
-        TitleBar({
-          title: this.viewModel.categoryName,
-          showBack: true,
-          onBack: () => {
-            this.navCtx?.pathStack.pop()
+        // ===== 顶部：分栏右栏无返回，改大标题；栈式仍是返回态 TitleBar（标题为科目名） =====
+        if (this.isSplit()) {
+          Column({ space: 2 }) {
+            Text(this.viewModel.categoryName)
+              .fontSize(Typography.TITLE_1)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Text(`共 ${this.viewModel.papers.length} 套试卷`)
+              .fontSize(Typography.BODY_SMALL)
+              .fontColor($r('app.color.text_secondary'))
           }
-        })
+          .alignItems(HorizontalAlign.Start)
+          .width('100%')
+          .padding({ left: this.bp.pick(16, 16, 20), right: this.bp.pick(16, 16, 20), top: 12, bottom: 8 })
+        } else {
+          TitleBar({
+            title: this.viewModel.categoryName,
+            showBack: true,
+            onBack: () => {
+              this.navCtx?.pathStack.pop()
+            }
+          })
+        }
 
         if (this.viewModel.papers.length === 0) {
           // ===== 空态：该科目下没有考卷 =====
@@ -57,13 +92,15 @@ export struct ExamListPage {
           .justifyContent(FlexAlign.Center)
         } else {
           // ===== 考卷列表 =====
-          Text(`共 ${this.viewModel.papers.length} 套试卷`)
-            .fontSize(Typography.BODY_SMALL)
-            .fontColor($r('app.color.text_secondary'))
-            .width('100%')
-            .padding({ left: 16, right: 16, top: 4 })
+          if (!this.isSplit()) {
+            Text(`共 ${this.viewModel.papers.length} 套试卷`)
+              .fontSize(Typography.BODY_SMALL)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+              .padding({ left: 16, right: 16, top: 4 })
+          }
 
-          List({ space: 12 }) {
+          List({ space: this.bp.pick(12, 12, 16) }) {
             ForEach(this.viewModel.papers, (paper: PaperInfo) => {
               ListItem() {
                 PaperListRow({
@@ -85,7 +122,9 @@ export struct ExamListPage {
           .width('100%')
           .layoutWeight(1)
           .scrollBar(BarState.Off)
-          .padding({ left: 16, right: 16, top: 12, bottom: 16 })
+          // 一多写法①：lg 考卷两列（lanes），间距随断点 pick；sm 与 8-4 一致（1 列、space 12、边距 16）
+          .lanes(this.bp.pick(1, 1, 2), 16)
+          .padding({ left: this.bp.pick(16, 16, 20), right: this.bp.pick(16, 16, 20), top: 12, bottom: 16 })
         }
       }
       .width('100%')
