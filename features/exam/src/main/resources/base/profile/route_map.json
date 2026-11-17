@@ -1,0 +1,36 @@
+{
+  "routerMap": [
+    {
+      "name": "ExamList",
+      "pageSourceFile": "src/main/ets/view/ExamListPage.ets",
+      "buildFunction": "ExamListPageBuilder",
+      "data": {
+        "description": "考卷列表（刷题域）"
+      }
+    },
+    {
+      "name": "ExamDetail",
+      "pageSourceFile": "src/main/ets/view/ExamDetailPage.ets",
+      "buildFunction": "ExamDetailPageBuilder",
+      "data": {
+        "description": "答题（根栈，沉浸式）"
+      }
+    },
+    {
+      "name": "AnswerResult",
+      "pageSourceFile": "src/main/ets/view/AnswerResultPage.ets",
+      "buildFunction": "AnswerResultPageBuilder",
+      "data": {
+        "description": "考试成绩（根栈）"
+      }
+    },
+    {
+      "name": "Review",
+      "pageSourceFile": "src/main/ets/view/ReviewPage.ets",
+      "buildFunction": "ReviewPageBuilder",
+      "data": {
+        "description": "逐题解析（根栈）"
+      }
+    }
+  ]
+}

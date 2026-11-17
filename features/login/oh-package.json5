@@ -1,0 +1,11 @@
+{
+  "name": "@zhititong/login",
+  "version": "1.0.0",
+  "description": "智题通登录模块：登录 / 注册页面、登录 ViewModel 与服务",
+  "main": "Index.ets",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "@zhititong/common": "file:../../common"
+  }
+}

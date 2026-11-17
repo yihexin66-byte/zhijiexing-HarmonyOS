@@ -1,0 +1,11 @@
+{
+  "name": "@zhititong/home",
+  "version": "1.0.0",
+  "description": "智题通首页模块：推荐位 Banner、试卷推荐列表与首页 ViewModel",
+  "main": "Index.ets",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "@zhititong/common": "file:../../common"
+  }
+}

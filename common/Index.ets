@@ -47,3 +47,7 @@ export { CertificateCard } from './src/main/ets/components/CertificateCard';
 export { SettingRow } from './src/main/ets/components/SettingRow';
 export { TitleBar } from './src/main/ets/components/TitleBar';
 export { EmptyState, EmptyKind } from './src/main/ets/components/EmptyState';
+// 共用业务服务（8-6 三层架构下沉）：首页 / 科目 / 考卷列表都用它，不得在 features 之间互相导入
+export { PaperService } from './src/main/ets/service/PaperService';
+// 考试业务服务（8-6 三层架构下沉）："我的"域记录/证书页与 ViewModel 也要用它的返回类型
+export { ExamService, AttemptInfo, SubmitResult, ReviewQuestionDetail, ReviewDetail, AttemptRecord, AttemptPage, CertificateItem, StartExamRequest, SaveAnswerRequest, SubmitRequest, TabSwitchRequest, TabSwitchResult } from './src/main/ets/service/ExamService';

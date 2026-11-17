@@ -1,0 +1,20 @@
+{
+  "routerMap": [
+    {
+      "name": "AttemptRecord",
+      "pageSourceFile": "src/main/ets/view/AttemptRecordPage.ets",
+      "buildFunction": "AttemptRecordPageBuilder",
+      "data": {
+        "description": "考试记录（我的域）"
+      }
+    },
+    {
+      "name": "Certificate",
+      "pageSourceFile": "src/main/ets/view/CertificatePage.ets",
+      "buildFunction": "CertificatePageBuilder",
+      "data": {
+        "description": "我的证书（我的域）"
+      }
+    }
+  ]
+}
