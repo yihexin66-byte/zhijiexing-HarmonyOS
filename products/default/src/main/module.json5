@@ -51,6 +51,19 @@
             "resource": "$profile:backup_config"
           }
         ],
+      },
+      {
+        "name": "RecommendFormAbility",
+        "srcEntry": "./ets/recommendformability/RecommendFormAbility.ets",
+        "label": "$string:RecommendFormAbility_label",
+        "description": "$string:RecommendFormAbility_desc",
+        "type": "form",
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
       }
     ]
   }
