@@ -3,6 +3,7 @@ import { PreferencesUtil } from '../utils/PreferencesUtil'
 import { StateKeys } from '../constants/StateKeys'
 import { SessionUser, SessionUserData } from './SessionUser'
 import { Logger } from '../log/Logger'
+import { FormSessionStore } from './FormSessionStore'
 
 const logger: Logger = new Logger('SessionManager')
 
@@ -18,6 +19,47 @@ export class SessionManager {
 
   /** token 内存缓存：TokenInterceptor 每次请求都读，必须零 IO */
   private static cachedToken: string = ''
+
+  /** 与卡片提供方共享的会话存储；未绑定时（如单元测试）不写入 */
+  private static formSession?: FormSessionStore
+
+  /** 会话变化监听：由产品层注册，用于通知桌面卡片 */
+  private static sessionListener?: (loggedIn: boolean) => void
+
+  /** 在 loadFromDisk 之后调用：绑定共享会话，并把当前登录态同步给卡片提供方 */
+  static bindFormSession(store: FormSessionStore): void {
+    SessionManager.formSession = store
+    try {
+      // 只有不一致时才写入，避免每次启动都更换会话版本
+      if (store.read().token !== SessionManager.cachedToken) {
+        store.write(SessionManager.cachedToken)
+      }
+      logger.info(`共享会话已同步：${SessionManager.cachedToken === '' ? '未登录' : '已登录'}`)
+    } catch (e) {
+      logger.warn(`共享会话同步失败：${(e as Error).message}`)
+    }
+  }
+
+  /** 注册会话变化监听（产品层用于把状态推给桌面卡片，common 不反向依赖 products） */
+  static setSessionListener(listener: (loggedIn: boolean) => void): void {
+    SessionManager.sessionListener = listener
+  }
+
+  /** 写入共享会话；失败只记日志，不影响 App 自身的登录与退出 */
+  private static syncFormSession(token: string): void {
+    if (SessionManager.formSession === undefined) {
+      return
+    }
+    try {
+      SessionManager.formSession.write(token)
+      logger.info(`共享会话已写入：${token === '' ? '已清空' : '已登录'}`)
+      if (SessionManager.sessionListener !== undefined) {
+        SessionManager.sessionListener(token !== '')
+      }
+    } catch (e) {
+      logger.warn(`共享会话写入失败：${(e as Error).message}`)
+    }
+  }
 
   /** 运行态用户（AppStorageV2 全局单例；UI 侧也用同一行 connect 消费） */
   static getUser(): SessionUser {
@@ -68,6 +110,7 @@ export class SessionManager {
       SessionManager.PREF_NAME, SessionManager.KEY_TOKEN, token)
     await PreferencesUtil.putString(
       SessionManager.PREF_NAME, SessionManager.KEY_USER, JSON.stringify(data))
+    SessionManager.syncFormSession(token)
   }
 
   /** 登出：内存与运行态立即清空，磁盘异步清理（失败仅记日志，不阻塞 UI） */
@@ -78,6 +121,7 @@ export class SessionManager {
     user.username = ''
     user.role = ''
     user.loggedIn = false
+    SessionManager.syncFormSession('')
     PreferencesUtil.clear(SessionManager.PREF_NAME)
       .catch((e: Error) => logger.warn(`登出清盘失败：${e.message}`))
   }
