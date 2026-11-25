@@ -5,7 +5,10 @@
 import { HomePage } from '@zhititong/home'
 import { ExamSubjectPage } from '@zhititong/exam'
 import { MinePage } from '@zhititong/mine'
-import { BreakpointState, BreakpointSystem, Breakpoints } from '@zhititong/common'
+import { BreakpointState, BreakpointSystem, Breakpoints, Logger, RouteConstants } from '@zhititong/common'
+import { CardEntryRequest, getCardEntryRequest } from '../entryability/CardEntry'
+
+const logger: Logger = new Logger('CardEntry')
 
 /** 底部导航项：标题 + 图标（设计稿 02 组件库 /「底部导航」） */
 interface TabItem {
@@ -28,6 +31,39 @@ export struct MainPage {
 
   // 断点（只读）
   @Local bp: BreakpointState = BreakpointSystem.getState()
+
+  // 根栈：卡片入口要把考试页压到根栈上
+  @Consumer('pageStack') pageStack: NavPathStack = new NavPathStack()
+  // 待处理的卡片入口请求（EntryAbility 登记）
+  @Local cardEntry: CardEntryRequest = getCardEntryRequest()
+
+  aboutToAppear(): void {
+    // 冷启动、登录后进入：请求在主页面出现之前就已登记，先检查一次
+    this.consumeCardEntry()
+  }
+
+  @Monitor('cardEntry.paperId')
+  onCardEntryChanged(): void {
+    // 热启动：主页面已经显示，新的请求到达时再消费
+    this.consumeCardEntry()
+  }
+
+  /** 消费卡片入口请求：只处理一次，已有考试时不叠加第二场 */
+  private consumeCardEntry(): void {
+    const paperId: string = this.cardEntry.paperId
+    if (paperId === '') {
+      return
+    }
+    // 先清空，保证同一个请求只被消费一次
+    this.cardEntry.paperId = ''
+    if (this.pageStack.getAllPathName().includes(RouteConstants.EXAM_DETAIL)) {
+      logger.info('已有进行中的考试，忽略卡片入口')
+      this.getUIContext().getPromptAction().showToast({ message: '请先完成当前考试' })
+      return
+    }
+    logger.info(`卡片入口：进入试卷 paperId=${paperId}`)
+    this.pageStack.pushPathByName(RouteConstants.EXAM_DETAIL, paperId)
+  }
 
   private isSideNav(): boolean {
     return this.bp.current === Breakpoints.LG

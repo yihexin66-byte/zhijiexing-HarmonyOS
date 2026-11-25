@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window, PersistenceV2, AppStorageV2 } from '@kit.ArkUI';
 import { FontSetting, BackgroundMonitor, StateKeys, Logger, PreferencesUtil, SessionManager, setTokenProvider, BreakpointSystem, FormSessionStore } from '@zhititong/common';
 import { pushSessionState } from '../recommendformability/RecommendCardSync';
+import { receiveCardEntry } from './CardEntry';
 
 const DOMAIN = 0x0000;
 
@@ -22,6 +23,13 @@ export default class EntryAbility extends UIAbility {
     SessionManager.setSessionListener((loggedIn: boolean) => pushSessionState(this.context, loggedIn));
     // ③ 激活 6-1 埋好的 TokenProvider 注入点——整条 Token 自动注入链路通电
     setTokenProvider(() => SessionManager.getToken());
+    // ④ 冷启动：如果是点击卡片拉起，登记待处理的试卷
+    receiveCardEntry(want, 'onCreate');
+  }
+
+  // 热启动：应用已在后台运行时，点击卡片会进入这里
+  onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+    receiveCardEntry(want, 'onNewWant');
   }
 
   onDestroy(): void {
