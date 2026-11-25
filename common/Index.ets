@@ -27,6 +27,7 @@ export { BaseService, ApiResponse } from './src/main/ets/base/BaseService';
 export { PreferencesUtil } from './src/main/ets/utils/PreferencesUtil';
 export { SessionUser, SessionUserData } from './src/main/ets/session/SessionUser';
 export { SessionManager } from './src/main/ets/session/SessionManager';
+export { FormSessionStore, FormSessionSnapshot } from './src/main/ets/session/FormSessionStore';
 export { Typography } from './src/main/ets/theme/Typography';
 // 组件库（8-3）
 export { OptionCard, OptionState, reviewOptionState } from './src/main/ets/components/OptionCard';

@@ -1,7 +1,8 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window, PersistenceV2, AppStorageV2 } from '@kit.ArkUI';
-import { FontSetting, BackgroundMonitor, StateKeys, Logger, PreferencesUtil, SessionManager, setTokenProvider, BreakpointSystem } from '@zhititong/common';
+import { FontSetting, BackgroundMonitor, StateKeys, Logger, PreferencesUtil, SessionManager, setTokenProvider, BreakpointSystem, FormSessionStore } from '@zhititong/common';
+import { pushSessionState } from '../recommendformability/RecommendCardSync';
 
 const DOMAIN = 0x0000;
 
@@ -15,6 +16,10 @@ export default class EntryAbility extends UIAbility {
     PreferencesUtil.init(this.context);
     // ② 把上次会话从磁盘恢复到内存与运行态
     SessionManager.loadFromDisk();
+    // ②-1 绑定与卡片共享的会话存储，并同步一次当前登录态
+    SessionManager.bindFormSession(new FormSessionStore(this.context));
+    // ②-2 登录、退出后主动通知桌面卡片
+    SessionManager.setSessionListener((loggedIn: boolean) => pushSessionState(this.context, loggedIn));
     // ③ 激活 6-1 埋好的 TokenProvider 注入点——整条 Token 自动注入链路通电
     setTokenProvider(() => SessionManager.getToken());
   }

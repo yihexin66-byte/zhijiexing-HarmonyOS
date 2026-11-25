@@ -1,9 +1,9 @@
 @Entry
 @ComponentV2
 struct Recommend_cardCard {
-  @Local badge: string = ''
-  @Local title: string = ''
-  @Local detail: string = '正在准备卡片数据'
+  @Local badge: string = '加载中'
+  @Local title: string = '智题通 · 推荐试卷'
+  @Local detail: string = '正在加载推荐试卷'
 
   build() {
     Column({ space: 8 }) {
@@ -28,7 +28,7 @@ struct Recommend_cardCard {
         .layoutWeight(1)
         .alignSelf(ItemAlign.Stretch)
 
-      Button('刷新示例')
+      Button('换一套')
         .width('100%')
         .backgroundColor($r('app.color.brand_primary'))
         .fontColor($r('app.color.text_on_primary'))
@@ -36,7 +36,7 @@ struct Recommend_cardCard {
           postCardAction(this, {
             action: 'message',
             params: {
-              actionName: 'refreshDemo'
+              actionName: 'refresh'
             }
           })
         })
