@@ -13,6 +13,22 @@
       "supportDimensions": [
         "2*2"
       ]
+    },
+    {
+      "name": "recommend_list",
+      "displayName": "$string:recommend_list_display_name",
+      "description": "$string:recommend_list_desc",
+      "src": "./ets/recommend_list/pages/RecommendListCard.ets",
+      "uiSyntax": "arkts",
+      "isDefault": false,
+      "isDynamic": true,
+      "updateEnabled": false,
+      "defaultDimension": "2*4",
+      "supportDimensions": [
+        "2*4",
+        "4*4",
+        "6*4"
+      ]
     }
   ]
 }

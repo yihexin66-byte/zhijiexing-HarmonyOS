@@ -27,6 +27,14 @@
     {
       "name": "recommend_card_display_name",
       "value": "智题通推荐试卷"
+    },
+    {
+      "name": "recommend_list_desc",
+      "value": "在桌面查看推荐试卷列表并直接进入考试"
+    },
+    {
+      "name": "recommend_list_display_name",
+      "value": "智题通推荐试卷列表"
     }
   ]
 }
