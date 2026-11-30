@@ -19,6 +19,7 @@ export class FormSessionStore {
   private static readonly STORE_FORM_IDS: string = 'form_ids'
   private static readonly KEY_SESSION: string = 'session'
   private static readonly KEY_FORM_IDS: string = 'form_ids'
+  private static readonly KEY_FORM_DIMS: string = 'form_dims'
   private context: common.Context
 
   constructor(context: common.Context) {
@@ -90,5 +91,37 @@ export class FormSessionStore {
   removeFormId(formId: string): void {
     const ids = this.getFormIds().filter((id: string) => id !== formId)
     this.open(FormSessionStore.STORE_FORM_IDS).putSync(FormSessionStore.KEY_FORM_IDS, JSON.stringify(ids))
+    // 同时清除这张卡片的尺寸记录
+    const dims = this.readDims()
+    const rest: Record<string, number> = {}
+    Object.keys(dims).forEach((id: string) => {
+      if (id !== formId) {
+        rest[id] = dims[id]
+      }
+    })
+    this.open(FormSessionStore.STORE_FORM_IDS).putSync(FormSessionStore.KEY_FORM_DIMS, JSON.stringify(rest))
+  }
+
+  /** 记录卡片尺寸（formInfo.FormDimension 的值），添加卡片时由提供方写入 */
+  setFormDimension(formId: string, dimension: number): void {
+    const dims = this.readDims()
+    dims[formId] = dimension
+    this.open(FormSessionStore.STORE_FORM_IDS).putSync(FormSessionStore.KEY_FORM_DIMS, JSON.stringify(dims))
+  }
+
+  /** 读取卡片尺寸；没有记录时返回 0 */
+  getFormDimension(formId: string): number {
+    const value = this.readDims()[formId]
+    return value === undefined ? 0 : value
+  }
+
+  private readDims(): Record<string, number> {
+    const text = this.open(FormSessionStore.STORE_FORM_IDS).getSync(FormSessionStore.KEY_FORM_DIMS, '{}') as string
+    try {
+      return JSON.parse(text) as Record<string, number>
+    } catch (e) {
+      logger.warn('卡片尺寸记录解析失败，按空记录处理')
+      return {}
+    }
   }
 }

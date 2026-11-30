@@ -9,29 +9,15 @@ struct Recommend_cardCard {
 
   build() {
     Column({ space: 6 }) {
-      // 顶部一行：状态标记 + 文字形式的“换一套”，不占用按钮位置
-      Row() {
-        Text(this.badge)
-          .fontSize(10)
-          .fontColor($r('app.color.brand_primary'))
-          .maxLines(1)
-          .layoutWeight(1)
+      Text(this.badge)
+        .fontSize(10)
+        .fontColor($r('app.color.brand_primary'))
+        .maxLines(1)
 
-        Text('换一套')
-          .fontSize(10)
-          .fontColor($r('app.color.text_secondary'))
-          .padding({ left: 6, top: 2, bottom: 2 })
-          .onClick(() => {
-            // 向提供方发送消息，由提供方推送更新数据
-            postCardAction(this, {
-              action: 'message',
-              params: { actionName: 'refresh' }
-            })
-          })
-      }
-      .width('100%')
-
+      // 右上角是背景插画，标题右侧留出空间
       Text(this.title)
+        .width('100%')
+        .padding({ right: 28 })
         .fontSize(14)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary'))
@@ -45,26 +31,45 @@ struct Recommend_cardCard {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
 
-      // 有推荐试卷时直接进入考试，否则只打开应用
-      Button(this.paperId === '' ? '打开智题通' : '去考试')
-        .width('100%')
-        .height(30)
-        .fontSize(12)
-        .fontColor($r('app.color.text_on_primary'))
-        .backgroundColor($r('app.color.brand_primary'))
-        .onClick(() => {
-          // 拉起应用的 EntryAbility，params 由应用解析
-          postCardAction(this, {
-            action: 'router',
-            abilityName: 'EntryAbility',
-            params: { source: 'recommendCard', target: 'exam', paperId: this.paperId }
+      // 底部一行：主按钮 + “换一套”
+      Row({ space: 6 }) {
+        Button(this.paperId === '' ? '打开' : '去考试')
+          .layoutWeight(1)
+          .height(30)
+          .fontSize(12)
+          .fontColor($r('app.color.text_on_primary'))
+          .backgroundColor($r('app.color.brand_primary'))
+          .onClick(() => {
+            // 拉起应用的 EntryAbility，params 由应用解析
+            postCardAction(this, {
+              action: 'router',
+              abilityName: 'EntryAbility',
+              params: { source: 'recommendCard', target: 'exam', paperId: this.paperId }
+            })
           })
-        })
+
+        Text('换一套')
+          .height(30)
+          .padding({ left: 8, right: 8 })
+          .fontSize(11)
+          .fontColor($r('app.color.brand_primary'))
+          .borderRadius(15)
+          .backgroundColor($r('app.color.card_row_bg'))
+          .onClick(() => {
+            // 向提供方发送消息，由提供方推送更新数据
+            postCardAction(this, {
+              action: 'message',
+              params: { actionName: 'refresh' }
+            })
+          })
+      }
+      .width('100%')
     }
     .width('100%')
     .height('100%')
     .padding(12)
     .alignItems(HorizontalAlign.Start)
-    .backgroundColor($r('app.color.bg_card'))
+    .backgroundImage($r('app.media.card_bg_square'))
+    .backgroundImageSize(ImageSize.Cover)
   }
 }
