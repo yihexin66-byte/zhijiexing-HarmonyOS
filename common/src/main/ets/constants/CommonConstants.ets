@@ -25,7 +25,7 @@ export class CommonConstants {
   static readonly GRADIENT_START: ResourceColor = $r('app.color.gradient_start')
   static readonly GRADIENT_END: ResourceColor = $r('app.color.gradient_end')
   // 圆角（vp）：iOS 连续曲率刻度 —— 分组卡 16、内嵌块 12、标签 8、主按钮走胶囊
-  static readonly RADIUS_CARD: number = 16               // 卡片 = iOS 分组列表容器圆角
+  static readonly RADIUS_CARD: number = 20               // 卡片 = 参考智解星的大圆角
   static readonly RADIUS_FIELD: number = 12              // 输入框 = iOS 内嵌字段圆角
   static readonly RADIUS_CELL: number = 12               // 答题卡格 / 内嵌小块
   static readonly RADIUS_CHIP: number = 8                // 标签 / 徽标

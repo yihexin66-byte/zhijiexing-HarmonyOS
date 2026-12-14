@@ -13,6 +13,8 @@
 import { TitleBar, EmptyState, EmptyKind, Typography,
   AnswerCardCell, CellState, BreakpointState, BreakpointSystem, Breakpoints } from '@zhititong/common'
 import { ReviewQuestionDetail } from '@zhititong/common'
+import { SavedQuestion, SavedQuestionStore, StateKeys } from '@zhititong/common'
+import { PersistenceV2 } from '@kit.ArkUI'
 import { ReviewViewModel } from '../viewModel/ReviewViewModel'
 import { ReviewQuestionCard } from './ReviewQuestionCard'
 
@@ -24,6 +26,7 @@ const NAV_CELL_GAP: number = 8
 @ComponentV2
 export struct ReviewPage {
   @Local viewModel: ReviewViewModel = new ReviewViewModel()
+  @Local savedStore: SavedQuestionStore = PersistenceV2.connect(SavedQuestionStore, StateKeys.SAVED_QUESTIONS, () => new SavedQuestionStore())!
 
   // 场次号（onReady 取参留存：LOAD_FAILED 的 onRetry 重新调用页面原来的加载方法）
   @Local attemptId: string = ''
@@ -227,6 +230,32 @@ export struct ReviewPage {
     }
   }
 
+  @Monitor('viewModel.review')
+  onReviewLoaded(): void {
+    const review = this.viewModel.review
+    if (review === undefined) {
+      return
+    }
+    for (let i = 0; i < review.questions.length; i++) {
+      const question: ReviewQuestionDetail = review.questions[i]
+      if (question.isCorrect) {
+        continue
+      }
+      const snapshot: SavedQuestion = {
+        questionId: question.questionId,
+        paperName: review.paperName,
+        type: question.type,
+        content: question.content,
+        options: question.options,
+        correctAnswer: question.correctAnswer,
+        userAnswer: question.userAnswer ?? '',
+        analysis: question.analysis,
+        savedAt: Date.now()
+      }
+      this.savedStore.addWrong(snapshot)
+    }
+  }
+
   build() {
     NavDestination() {
       Column() {
@@ -262,7 +291,10 @@ export struct ReviewPage {
       .height('100%')
       .padding({ left: this.bp.pick(16, 16, 32), right: this.bp.pick(16, 16, 32) })
       .alignItems(HorizontalAlign.Start)
-      .backgroundColor($r('app.color.bg_page'))
+      .linearGradient({
+        angle: 180,
+        colors: [['#F7FAFF', 0], ['#F5F7FA', 0.55], ['#F9FBFF', 1]]
+      })
     }
     .hideTitleBar(true)
     .backgroundColor($r('app.color.bg_page'))

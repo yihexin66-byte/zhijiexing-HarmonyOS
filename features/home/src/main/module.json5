@@ -5,6 +5,7 @@
     "deviceTypes": [
       "phone",
       "tablet"
-    ]
+    ],
+    "routerMap": "$profile:route_map"
   }
 }

@@ -1,74 +1,40 @@
 /**
- * HomePage — 首页组件（View 层）— 实训 8-4 协作卡 D，按设计稿 P03 手机 sm 还原
+ * HomePage — 参考“智解星”首页重做（第一阶段）
  *
- * 【只换外观、不动逻辑】
- *   零业务判断不变：推荐试卷数据与派生态（hasScore/scoreText）仍来自 HomeViewModel；
- *   点击卡片 → push 答题页：目标栈（@Consumer pageStack 根栈）、路由名与参数
- *   （viewModel.getExamDetailRoute / getPaperRouteParam）原样保留；
- *   aboutToAppear → loadRecommendPapers 加载时机不变；homeStack 域根结构不变，
- *   空的路由分发 HomeRouter 已被各模块 route_map.json 注册的系统路由表取代并删除。
- *   Banner 按稿改为 6 张设计稿位图 banner_01_cert ~ banner_06_checkin + 叠加文字，保留自动播放；
- *   viewModel.banners（旧占位 3 图）不再被 View 消费，VM 代码未动。
- *   元素一律使用 common 组件：PaperSummaryCard。PaperCard.ets 不再引用（不删除）。
- *   拿不准：P03 仅第 1 帧叠加文案可读，2~6 帧文案按位图主题推断，已登记交付表。
- *   实训 8-5 卡B：只用 bp.pick 调数值——页边距 16/24/32、Banner displayCount 1/2/2 +
- *   itemSpace 0/16/16 + 高度 160/140/214（sm 保持 8-4 的 160 与顶部 8，守住"手机不变"红线）、
- *   推荐 List.lanes 1/2/3（列间距 16、行间距 12/12/16）。数据与导航逻辑零改动。
+ * 保留：登录会话、推荐试卷接口、试卷点击进考试、首页自持导航栈。
+ * 新增：品牌头、问候+头像、今日学习卡、快捷入口、横滑推荐练习卡。
+ * 错题本 / 我的收藏属于后续阶段的二级模块，本阶段只保留入口提示，不伪造数据。
  */
-import { SessionManager, SessionUser, PaperSummaryCard, Typography,
-  BreakpointState, BreakpointSystem } from '@zhititong/common'
+import { SessionManager, SessionUser, StudyPreferences, StateKeys, RouteConstants,
+  KnowledgePoint, KNOWLEDGE_POINTS, KnowledgeProgress } from '@zhititong/common'
+import { PersistenceV2 } from '@kit.ArkUI'
 import { RecommendedPaperItem } from '../model/BannerModel'
 import { HomeViewModel } from '../viewModel/HomeViewModel'
 
-/** Banner 叠加文字（纯展示文案，随位图主题走） */
-interface BannerText {
-  eyebrow: string
-  title: string
-  sub: string
-}
-
-// ===== 首页主组件（导出给外部使用） =====
 @ComponentV2
 export struct HomePage {
-  // 三级导航：Home 域自持子栈（本章 Home 域详情走根栈，子栈预留）
   @Provider('homeStack') homeStack: NavPathStack = new NavPathStack()
-
-  // 沉浸式详情：跨层级直取根栈（EXAM_DETAIL 注册在 AppNavigation.RootRouter，
-  // homeStack 的域内路由表为空，push 详情页会白屏——与考卷列表页一致）
   @Consumer('pageStack') pageStack: NavPathStack = new NavPathStack()
 
-  // 页面所有状态都在 ViewModel 上（@Local 持有实例）
   @Local viewModel: HomeViewModel = new HomeViewModel()
-
-  // 断点（只读，8-5 卡B：只用 bp.pick 调数值，不改结构）
-  @Local bp: BreakpointState = BreakpointSystem.getState()
-
-  // 问候行用的用户名：直读运行态会话（与 MinePage 取的是同一个 SessionUser 实例）
-  // 只做展示绑定，不判登录态、不触发任何请求——首页本来就是登录后才会进入的 Tab
   @Local sessionUser: SessionUser = SessionManager.getUser()
+  @Local pref: StudyPreferences = PersistenceV2.connect(StudyPreferences, StateKeys.STUDY_PREFERENCES, () => new StudyPreferences())!
+  @Local progress: KnowledgeProgress = PersistenceV2.connect(KnowledgeProgress, StateKeys.KNOWLEDGE_PROGRESS, () => new KnowledgeProgress())!
 
-  // 6 帧 Banner：位图资源 + 叠加文案一一对应（顺序即设计稿 banner_01 ~ banner_06）
-  private readonly bannerImages: Resource[] = [
-    $r('app.media.banner_01_cert'), $r('app.media.banner_02_exam'),
-    $r('app.media.banner_03_review'), $r('app.media.banner_04_ai'),
-    $r('app.media.banner_05_certificate'), $r('app.media.banner_06_checkin')
-  ]
-  private readonly bannerTexts: BannerText[] = [
-    { eyebrow: '模拟考试', title: 'HarmonyOS 认证', sub: '真题题型 · 限时作答' },
-    { eyebrow: '开始考试', title: '全真模拟卷', sub: '限时答题 · 自动交卷' },
-    { eyebrow: '逐题回顾', title: '错题解析', sub: '查漏补缺 · 稳步提分' },
-    { eyebrow: 'AI 助教', title: '考点答疑', sub: '随问随答 · 即学即用' },
-    { eyebrow: '我的证书', title: '通过即颁发', sub: '电子证书 · 长期有效' },
-    { eyebrow: '每日签到', title: '坚持打卡', sub: '养成刷题好习惯' }
-  ]
+  /** 切换到“题库”Tab，由产品层 MainPage 注入 */
+  @Event onGoBank: () => void = () => {}
 
-  /**
-   * 问候语时段文案（纯展示格式化，P03 画板口径"下午好，student"）
-   */
+  aboutToAppear(): void {
+    this.viewModel.loadHome()
+  }
+
   private greeting(): string {
     const hour: number = new Date().getHours()
+    if (hour < 6) {
+      return '夜深了'
+    }
     if (hour < 12) {
-      return '上午好'
+      return '早上好'
     }
     if (hour < 18) {
       return '下午好'
@@ -76,114 +42,573 @@ export struct HomePage {
     return '晚上好'
   }
 
-  // 进入页面时触发首屏数据加载（View 只负责触发，业务在 ViewModel 内完成）
-  aboutToAppear(): void {
-    this.viewModel.loadRecommendPapers()
+  private displayName(): string {
+    return this.sessionUser.displayName !== '' ? this.sessionUser.displayName : this.sessionUser.username
+  }
+
+  private avatarSource(): ResourceStr {
+    return this.sessionUser.avatarPath !== '' ? this.sessionUser.avatarPath : $r('app.media.avatar_mascot')
+  }
+
+  private goalProgress(): number {
+    if (this.pref.dailyGoal <= 0) {
+      return 0
+    }
+    return Math.min(1, this.viewModel.todayMinutes / this.pref.dailyGoal)
+  }
+
+  private showPhaseTip(name: string): void {
+    this.getUIContext().getPromptAction().showToast({ message: `${name}将在下一阶段接入` })
+  }
+
+  private openPaper(item: RecommendedPaperItem): void {
+    this.pageStack.pushPathByName(
+      this.viewModel.getExamDetailRoute(),
+      this.viewModel.getPaperRouteParam(item)
+    )
+  }
+
+  private openGoal(): void {
+    this.onGoBank()
+  }
+
+  private knowledgeItems(): KnowledgePoint[] {
+    const unread: KnowledgePoint[] = []
+    const read: KnowledgePoint[] = []
+    for (let i = 0; i < KNOWLEDGE_POINTS.length; i++) {
+      const point: KnowledgePoint = KNOWLEDGE_POINTS[i]
+      if (this.progress.isRead(point.id)) {
+        read.push(point)
+      } else {
+        unread.push(point)
+      }
+    }
+    return unread.concat(read).slice(0, 3)
+  }
+
+  private knowledgeAccent(tag: string): string {
+    if (tag === '状态管理' || tag === '组件') {
+      return '#A78BFA'
+    }
+    if (tag === 'ArkUI' || tag === '数据' || tag === '安全') {
+      return '#3FAE6A'
+    }
+    if (tag === '网络' || tag === '性能' || tag === '通知') {
+      return '#FFB347'
+    }
+    if (tag === '并发') {
+      return '#F06767'
+    }
+    return '#3F6FE8'
+  }
+
+  private knowledgeSoft(tag: string): string {
+    if (tag === '状态管理' || tag === '组件') {
+      return '#F1ECFF'
+    }
+    if (tag === 'ArkUI' || tag === '数据' || tag === '安全') {
+      return '#E9F8E3'
+    }
+    if (tag === '网络' || tag === '性能' || tag === '通知') {
+      return '#FFF2DF'
+    }
+    if (tag === '并发') {
+      return '#FFECEC'
+    }
+    return '#EAF1FF'
+  }
+
+  @Builder
+  brandHeader() {
+    Row({ space: 8 }) {
+      Image($r('app.media.brand_logo'))
+        .width(34)
+        .height(34)
+        .borderRadius(10)
+        .objectFit(ImageFit.Cover)
+      Text('智解星')
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+      Blank()
+      Image(this.avatarSource())
+        .width(46)
+        .height(46)
+        .borderRadius(23)
+        .border({ width: 2, color: Color.White })
+        .objectFit(ImageFit.Cover)
+        .onClick(() => {
+          this.pageStack.pushPathByName(RouteConstants.SETTINGS, null)
+        })
+    }
+    .width('100%')
+    .height(50)
+  }
+
+  @Builder
+  goalRing() {
+    Stack() {
+      Circle()
+        .width(74)
+        .height(74)
+        .fill(Color.Transparent)
+        .stroke('#3DFFFFFF')
+        .strokeWidth(8)
+      Progress({
+        value: Math.round(this.goalProgress() * 100),
+        total: 100,
+        type: ProgressType.Ring
+      })
+        .width(74)
+        .height(74)
+        .color(Color.White)
+        .style({ strokeWidth: 8 })
+      Column({ space: 1 }) {
+        Text(`${Math.round(this.goalProgress() * 100)}%`)
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Color.White)
+        Text('今日目标')
+          .fontSize(9)
+          .fontColor('#DCE7FF')
+      }
+    }
+    .width(88)
+    .height(88)
+  }
+
+  @Builder
+  todayHero() {
+    Row({ space: 16 }) {
+      Column() {
+        Row({ space: 8 }) {
+          Text('今日学习')
+            .fontSize(12)
+            .fontColor('#E4ECFF')
+          Row({ space: 3 }) {
+            Image($r('app.media.ic_fire'))
+              .width(12)
+              .height(12)
+              .fillColor('#FFD98A')
+            Text(`连续 ${this.viewModel.streak} 天`)
+              .fontSize(10)
+              .fontColor(Color.White)
+          }
+          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+          .borderRadius(8)
+          .backgroundColor('#33FFFFFF')
+        }
+        .width('100%')
+
+        Row({ space: 4 }) {
+          Text(`${this.viewModel.todayMinutes}`)
+            .fontSize(38)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Color.White)
+          Text('分钟')
+            .fontSize(13)
+            .fontColor('#DCE7FF')
+            .margin({ top: 7 })
+          Blank()
+          Text(`目标 ${this.pref.dailyGoal} 分钟`)
+            .fontSize(11)
+            .fontColor('#CFDDFF')
+            .margin({ top: 8 })
+        }
+        .width('100%')
+        .margin({ top: 8 })
+
+        Row() {
+          Row()
+            .width(`${this.goalProgress() * 100}%`)
+            .height(6)
+            .borderRadius(3)
+            .backgroundColor(Color.White)
+        }
+        .width('100%')
+        .height(6)
+        .borderRadius(3)
+        .backgroundColor('#3DFFFFFF')
+        .margin({ top: 12 })
+
+        Row({ space: 4 }) {
+          Text('继续刷题')
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#3F6FE8')
+          Text('›')
+            .fontSize(18)
+            .fontColor('#3F6FE8')
+        }
+        .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+        .borderRadius(12)
+        .backgroundColor(Color.White)
+        .margin({ top: 14 })
+        .onClick(() => {
+          this.openGoal()
+        })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      this.goalRing()
+    }
+    .width('100%')
+    .padding(20)
+    .borderRadius(24)
+    .alignItems(VerticalAlign.Center)
+    .linearGradient({
+      angle: 90,
+      colors: [['#4C7BF0', 0], ['#5B8CFF', 0.55], ['#7FA8FF', 1]]
+    })
+  }
+
+  @Builder
+  quickAction(icon: Resource, tint: ResourceColor, background: ResourceColor, label: string, action: () => void) {
+    Column({ space: 7 }) {
+      Column() {
+        Image(icon)
+          .width(23)
+          .height(23)
+          .fillColor(tint)
+      }
+      .width(48)
+      .height(48)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(16)
+      .backgroundColor(background)
+
+      Text(label)
+        .fontSize(11)
+        .fontColor($r('app.color.text_secondary'))
+    }
+    .width('31%')
+    .onClick(action)
+  }
+
+  @Builder
+  quickActions() {
+    Row() {
+      this.quickAction($r('app.media.ic_book'), '#3F6FE8', '#EAF1FF', '题库练习', () => {
+        this.onGoBank()
+      })
+      this.quickAction($r('app.media.ic_flag'), '#F06767', '#FFECEC', '错题本', () => {
+        this.pageStack.pushPathByName(RouteConstants.WRONG_BOOK, null)
+      })
+      this.quickAction($r('app.media.ic_bookmark'), '#A78BFA', '#F1ECFF', '我的收藏', () => {
+        this.pageStack.pushPathByName(RouteConstants.BOOKMARKS, null)
+      })
+    }
+    .width('100%')
+    .justifyContent(FlexAlign.SpaceBetween)
+    .alignItems(VerticalAlign.Top)
+  }
+
+  @Builder
+  sectionTitle(title: string, action: string, onAction: () => void) {
+    Row() {
+      Text(title)
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+      Blank()
+      if (action.length > 0) {
+        Text(action)
+          .fontSize(12)
+          .fontColor($r('app.color.text_tertiary'))
+          .padding(4)
+          .onClick(onAction)
+      }
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  paperCard(item: RecommendedPaperItem) {
+    Column({ space: 10 }) {
+      Row({ space: 8 }) {
+        Column() {
+          Image($r('app.media.ic_book'))
+            .width(18)
+            .height(18)
+            .fillColor('#3F6FE8')
+        }
+        .width(34)
+        .height(34)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(11)
+        .backgroundColor($r('app.color.brand_primary_soft'))
+        Blank()
+        Text(item.hasScore ? `最高 ${item.paper.bestScore}` : '未开始')
+          .fontSize(10)
+          .fontColor(item.hasScore ? $r('app.color.accent_green_deep') : $r('app.color.text_tertiary'))
+      }
+      .width('100%')
+
+      Text(item.paper.paperName)
+        .fontSize(14)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary'))
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .lineHeight(19)
+        .width('100%')
+        .layoutWeight(1)
+
+      Row({ space: 4 }) {
+        Image($r('app.media.ic_clock'))
+          .width(12)
+          .height(12)
+          .fillColor($r('app.color.text_tertiary'))
+        Text(`${item.paper.duration} 分钟`)
+          .fontSize(10)
+          .fontColor($r('app.color.text_tertiary'))
+        Text(`${item.paper.questionCount} 题`)
+          .fontSize(10)
+          .fontColor($r('app.color.text_tertiary'))
+          .margin({ left: 6 })
+        Blank()
+        Stack() {
+          Circle()
+            .width(26)
+            .height(26)
+            .fill('#EAF1FF')
+          Text('▶')
+            .fontSize(9)
+            .fontColor('#3F6FE8')
+            .margin({ left: 1 })
+        }
+        .width(26)
+        .height(26)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .width(228)
+    .height(142)
+    .padding(15)
+    .borderRadius(18)
+    .backgroundColor($r('app.color.bg_card'))
+    .alignItems(HorizontalAlign.Start)
+    .onClick(() => {
+      this.openPaper(item)
+    })
+  }
+
+  @Builder
+  knowledgeRow(point: KnowledgePoint) {
+    Row({ space: 11 }) {
+      Column() {
+        Image($r('app.media.ic_book'))
+          .width(20)
+          .height(20)
+          .fillColor(this.knowledgeAccent(point.tag))
+      }
+      .width(42)
+      .height(42)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(14)
+      .backgroundColor(this.knowledgeSoft(point.tag))
+
+      Column({ space: 3 }) {
+        Row({ space: 6 }) {
+          Text(point.title)
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+          if (this.progress.isRead(point.id)) {
+            Text('已读')
+              .fontSize(8)
+              .fontColor($r('app.color.accent_green_deep'))
+              .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+              .borderRadius(5)
+              .backgroundColor($r('app.color.accent_green_soft'))
+          }
+        }
+        .width('100%')
+        Text(point.summary)
+          .fontSize(10)
+          .fontColor($r('app.color.text_tertiary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      Text(`${point.minutes} 分钟`)
+        .fontSize(10)
+        .fontColor($r('app.color.text_tertiary'))
+      Image($r('app.media.ic_right'))
+        .width(16)
+        .height(16)
+        .fillColor('#B39AA7B8')
+    }
+    .width('100%')
+    .padding({ left: 10, right: 10, top: 9, bottom: 9 })
+    .borderRadius(14)
+    .onClick(() => {
+      this.pageStack.pushPathByName(RouteConstants.KNOWLEDGE_DETAIL, point.id)
+    })
+  }
+
+  @Builder
+  knowledgeSection() {
+    Column({ space: 10 }) {
+      Row() {
+        Text('知识学习')
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+        Text(`已学 ${this.progress.readIds.length}/${KNOWLEDGE_POINTS.length}`)
+          .fontSize(10)
+          .fontColor($r('app.color.brand_primary_pressed'))
+          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+          .borderRadius(6)
+          .backgroundColor($r('app.color.brand_primary_soft'))
+          .margin({ left: 8 })
+        Blank()
+        Text('全部')
+          .fontSize(12)
+          .fontColor($r('app.color.text_tertiary'))
+          .padding(4)
+          .onClick(() => {
+            this.pageStack.pushPathByName(RouteConstants.KNOWLEDGE_LIST, null)
+          })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      Column() {
+        ForEach(this.knowledgeItems(), (point: KnowledgePoint, index: number) => {
+          this.knowledgeRow(point)
+          if (index < this.knowledgeItems().length - 1) {
+            Divider()
+              .strokeWidth(1)
+              .color('#B3E9EEF5')
+              .margin({ left: 63 })
+          }
+        }, (point: KnowledgePoint) => point.id)
+      }
+      .width('100%')
+      .padding(6)
+      .borderRadius(20)
+      .backgroundColor($r('app.color.bg_card'))
+      .border({ width: 1, color: '#66E9EEF5' })
+      .shadow({ radius: 10, color: '#0A274C8A', offsetY: 2 })
+    }
+    .width('100%')
+  }
+
+  @Builder
+  recommendedArea() {
+    if (this.viewModel.loading && this.viewModel.recommendPapers.length === 0) {
+      Row() {
+        LoadingProgress()
+          .width(28)
+          .height(28)
+          .color($r('app.color.brand_primary'))
+        Text('正在加载推荐练习…')
+          .fontSize(12)
+          .fontColor($r('app.color.text_tertiary'))
+          .margin({ left: 10 })
+      }
+      .width('100%')
+      .height(150)
+      .justifyContent(FlexAlign.Center)
+    } else if (this.viewModel.errorMessage !== '' && this.viewModel.recommendPapers.length === 0) {
+      Column({ space: 10 }) {
+        Text('推荐练习加载失败')
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+        Text(this.viewModel.errorMessage)
+          .fontSize(11)
+          .fontColor($r('app.color.text_tertiary'))
+          .textAlign(TextAlign.Center)
+          .maxLines(2)
+        Button('重新加载')
+          .fontSize(12)
+          .height(36)
+          .backgroundColor($r('app.color.brand_primary_soft'))
+          .fontColor($r('app.color.brand_primary_pressed'))
+          .onClick(() => {
+            this.viewModel.loadHome()
+          })
+      }
+      .width('100%')
+      .padding(20)
+      .borderRadius(18)
+      .backgroundColor($r('app.color.bg_card'))
+      .justifyContent(FlexAlign.Center)
+    } else if (this.viewModel.recommendPapers.length === 0) {
+      Text('暂无可用试卷')
+        .fontSize(12)
+        .fontColor($r('app.color.text_tertiary'))
+        .width('100%')
+        .height(100)
+        .textAlign(TextAlign.Center)
+    } else {
+      List({ space: 12 }) {
+        ForEach(this.viewModel.recommendPapers, (item: RecommendedPaperItem) => {
+          ListItem() {
+            this.paperCard(item)
+          }
+        }, (item: RecommendedPaperItem) => item.paper.id)
+      }
+      .listDirection(Axis.Horizontal)
+      .width('100%')
+      .height(150)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+    }
   }
 
   build() {
     Navigation(this.homeStack) {
       Scroll() {
-        Column({ space: 16 }) {
-          // ===== 顶部问候：大标题 + 副标题（按 P03，无 hero 卡） =====
+        Column({ space: 18 }) {
+          this.brandHeader()
+
           Column({ space: 4 }) {
-            Text(`${this.greeting()}，${this.sessionUser.username}`)
-              .fontSize(Typography.DISPLAY)
+            Text(`${this.greeting()}，${this.displayName()}`)
+              .fontSize(23)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
               .width('100%')
             Text('鸿蒙认证模拟考试')
-              .fontSize(Typography.BODY_SMALL)
-              .fontColor($r('app.color.text_secondary'))
+              .fontSize(12)
+              .fontColor($r('app.color.text_tertiary'))
               .width('100%')
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
-          .padding({ top: this.bp.pick(8, 12, 16) })
 
-          // ===== Banner 轮播：6 张设计稿位图 + 叠加文字，保留自动播放 =====
-          Swiper() {
-            ForEach(this.bannerImages, (image: Resource, index: number) => {
-              Column() {
-                // 叠加文字压在位图左侧（位图本身无字）
-                Column({ space: 6 }) {
-                  Text(this.bannerTexts[index].eyebrow)
-                    .fontSize(Typography.CAPTION)
-                    .fontColor($r('app.color.text_on_primary'))
-                  Text(this.bannerTexts[index].title)
-                    .fontSize(Typography.TITLE_1)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor($r('app.color.text_on_primary'))
-                  Text(this.bannerTexts[index].sub)
-                    .fontSize(Typography.BODY_SMALL)
-                    .fontColor($r('app.color.text_on_primary'))
-                }
-                .alignItems(HorizontalAlign.Start)
-                .width('56%')
-                .height('100%')
-                .justifyContent(FlexAlign.Center)
-                .padding({ left: 20 })
-              }
-              .width('100%')
-              .height('100%')
-              .backgroundImage(image)
-              .backgroundImageSize(ImageSize.Cover)
-            }, (image: Resource, index: number) => `banner_${index}`)
-          }
-          .autoPlay(true)
-          .interval(3000)
-          .indicator(true)
-          // 8-5：md / lg 两张并排；sm 高度与间距保持 8-4（160 / 0），大屏按稿 140 / 214、itemSpace 16
-          .displayCount(this.bp.pick(1, 2, 2))
-          .itemSpace(this.bp.pick(0, 16, 16))
-          .height(this.bp.pick(160, 140, 214))
-          .borderRadius($r('app.float.radius_card'))
-          .clip(true)
+          this.todayHero()
+          this.quickActions()
+          this.knowledgeSection()
 
-          // ===== 推荐试卷区 =====
-          Text('推荐试卷')
-            .fontSize(Typography.TITLE_1)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary'))
-            .width('100%')
-
-          // 每行一张独立白卡：直接用 PaperSummaryCard（原分组大卡容器按稿取消）
-          // 8-5：lg/md 多列 lanes（1/2/3，列间距 16），行间距 sm/md 12、lg 16
-          List({ space: this.bp.pick(12, 12, 16) }) {
-            ForEach(this.viewModel.recommendPapers, (item: RecommendedPaperItem) => {
-              ListItem() {
-                PaperSummaryCard({
-                  title: item.paper.paperName,
-                  levelText: item.paper.levelName,
-                  metaText: `${item.paper.questionCount} 题 · ${item.paper.duration} 分钟`,
-                  bestScore: item.hasScore ? item.paper.bestScore : -1,
-                  onTap: () => {
-                    // 事件只转发：导航留在 View 层（原 PaperCard 的跳转逻辑移入本页）
-                    // 沉浸式详情：push 到根栈，盖住底部 Tab（子栈路由表未注册该页面）
-                    this.pageStack.pushPathByName(
-                      this.viewModel.getExamDetailRoute(),
-                      // 导航参数同样由 ViewModel 产出，View 不自行拼装业务参数
-                      this.viewModel.getPaperRouteParam(item)
-                    )
-                  }
-                })
-              }
-            }, (item: RecommendedPaperItem) => item.paper.id)
-          }
-          .width('100%')
-          .lanes(this.bp.pick(1, 2, 3), 16)
-          .scrollBar(BarState.Off)
-          .edgeEffect(EdgeEffect.Spring)
+          this.sectionTitle('推荐练习', '全部题库', () => {
+            this.onGoBank()
+          })
+          this.recommendedArea()
+          Blank().height(12)
         }
-        .constraintSize({ minHeight: '100%' })
-        .justifyContent(FlexAlign.Start)
         .width('100%')
-        .padding({ left: this.bp.pick(16, 24, 32), right: this.bp.pick(16, 24, 32), bottom: 16 })
+        .padding({ left: 20, right: 20, top: 6, bottom: 24 })
         .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
       .height('100%')
-      .backgroundColor($r('app.color.bg_page'))
+      .scrollBar(BarState.Off)
+      .linearGradient({
+        angle: 180,
+        colors: [['#F7FAFF', 0], ['#F5F7FA', 0.55], ['#F9FBFF', 1]]
+      })
     }
     .hideTitleBar(true)
     .mode(NavigationMode.Stack)

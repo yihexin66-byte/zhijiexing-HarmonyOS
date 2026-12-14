@@ -1,0 +1,20 @@
+{
+  "routerMap": [
+    {
+      "name": "KnowledgeList",
+      "pageSourceFile": "src/main/ets/view/KnowledgeListPage.ets",
+      "buildFunction": "KnowledgeListPageBuilder",
+      "data": {
+        "description": "知识学习列表"
+      }
+    },
+    {
+      "name": "KnowledgeDetail",
+      "pageSourceFile": "src/main/ets/view/KnowledgeDetailPage.ets",
+      "buildFunction": "KnowledgeDetailPageBuilder",
+      "data": {
+        "description": "知识学习详情"
+      }
+    }
+  ]
+}

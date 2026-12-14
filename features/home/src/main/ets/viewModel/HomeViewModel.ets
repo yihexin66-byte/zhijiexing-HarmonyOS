@@ -21,6 +21,7 @@ import { PaperInfo } from '@zhititong/common'
 import { getRandomPapers } from '@zhititong/common'
 import { BannerModel, RecommendedPaperItem } from '../model/BannerModel'
 import { PaperService } from '@zhititong/common'
+import { ExamService, AttemptRecord, StudyStatsSummary, computeStudyStats } from '@zhititong/common'
 
 @ObservedV2
 export class HomeViewModel extends BaseViewModel {
@@ -33,13 +34,50 @@ export class HomeViewModel extends BaseViewModel {
   // 推荐试卷列表（含派生展示态）
   @Trace recommendPapers: RecommendedPaperItem[] = []
 
-  private paperService: PaperService
+  // 首页学习概览：来自考试记录，接口失败时保持 0，不阻断推荐试卷
+  @Trace todayMinutes: number = 0
+  @Trace weekMinutes: number = 0
+  @Trace totalMinutes: number = 0
+  @Trace streak: number = 0
+  @Trace dailyGoal: number = 60
 
-  constructor(service: PaperService = new PaperService()) {
+  private paperService: PaperService
+  private examService: ExamService
+
+  constructor(service: PaperService = new PaperService(), examService: ExamService = new ExamService()) {
     super()
     this.logger = new Logger('[HomeViewModel]')
     this.paperService = service
+    this.examService = examService
     this.banners = this.buildBanners()
+  }
+
+  /** 首页加载：保留原推荐试卷调用点，同时刷新学习概览 */
+  async loadHome(): Promise<void> {
+    await this.loadRecommendPapers()
+    await this.loadStudySummary()
+  }
+
+  /** 学习概览只读考试记录；失败时静默保持原值，不影响首页主内容 */
+  async loadStudySummary(): Promise<void> {
+    try {
+      const page = await this.examService.getAttempts(1, 50)
+      const summary: StudyStatsSummary = computeStudyStats(page.records)
+      this.todayMinutes = summary.todayMinutes
+      this.weekMinutes = summary.weekMinutes
+      this.totalMinutes = summary.totalMinutes
+      this.streak = summary.streak
+    } catch (e) {
+      this.logger.warn(`学习概览加载失败：${(e as Error).message}`)
+    }
+  }
+
+  /** 今日目标进度 0~1 */
+  goalProgress(): number {
+    if (this.dailyGoal <= 0) {
+      return 0
+    }
+    return Math.min(1, this.todayMinutes / this.dailyGoal)
   }
 
   /**

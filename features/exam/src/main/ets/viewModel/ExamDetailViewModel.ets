@@ -348,6 +348,13 @@ export class ExamDetailViewModel extends BaseViewModel {
   }
 
   /**
+   * 指定题目的当前作答（收藏快照用）
+   */
+  answerOf(questionId: string): string {
+    return this.answers.get(questionId) ?? ''
+  }
+
+  /**
    * 当前题已作答（供答题卡/存疑面板与摘要使用）
    */
   isAnswered(index: number): boolean {

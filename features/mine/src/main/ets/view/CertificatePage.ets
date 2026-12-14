@@ -113,7 +113,10 @@ export struct CertificatePage {
       .alignItems(HorizontalAlign.Start)
     }
     .hideTitleBar(true)
-    .backgroundColor($r('app.color.bg_page'))
+    .linearGradient({
+      angle: 180,
+      colors: [['#F7FAFF', 0], ['#F5F7FA', 0.55], ['#F9FBFF', 1]]
+    })
     .onReady((ctx: NavDestinationContext) => {
       this.navCtx = ctx
       this.viewModel.loadCertificates()

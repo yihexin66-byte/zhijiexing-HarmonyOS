@@ -1,235 +1,310 @@
 /**
- * ExamSubjectPage — 考试科目页组件（View 层）— 实训 8-4 按 P04 手机 sm 还原；实训 8-5 精讲"刷题分栏"
+ * ExamSubjectPage — 参考“智解星”题库页重做（第一阶段）
  *
- * 【只换布局、不动逻辑】
- *   零业务判断不变：科目分组数据全部来自 SubjectViewModel；aboutToAppear → loadCategories 不变；
- *   域根结构原样保留：Navigation(examStack) 自持子栈；原 ExamRouter 域内路由分发
- *   已由各模块 route_map.json 注册的系统路由表按名字找页面取代并删除；
- *   断点只读：@Local bp = BreakpointSystem.getState()，不自行监听窗口尺寸；
- *   三种约定写法：①左栏内边距用 bp.pick；②Navigation.mode sm 栈式 / md+lg 分栏；
- *   ③结构不同用 if 切 @Builder（sm 两列网格 / 大屏科目列表）；
- *   分栏时打开科目用 replacePathByName 原地替换右栏（右栏永远只有一页），栈式仍 pushPathByName（可返回）；
- *   sm 外观与 8-4 完全一致（subjectGrid 分支数值未动）。
- *   ExamSubjectCard.ets 不再引用（不删除）。
+ * 保留：PaperService 全量试卷、下拉加载/错误重试、点击试卷直接进入原有考试详情。
+ * 新增：标题、搜索、难度筛选、参考项目试卷卡样式。
+ * 科目二级列表路由仍保留在工程中，后续阶段再以“科目筛选”入口接回。
  */
-import {
-  RouteConstants,
-  CategoryGroup,
-  Typography,
-  TitleBar,
-  SubjectTile,
-  BreakpointState,
-  BreakpointSystem,
-  Breakpoints
-} from '@zhititong/common'
+import { RouteConstants, PaperInfo, BreakpointState, BreakpointSystem, Breakpoints } from '@zhititong/common'
 import { SubjectViewModel } from '../viewModel/SubjectViewModel'
-import { ExamListPage } from './ExamListPage'
 
-// ===== 考试科目页主组件（导出给外部使用）=====
 @ComponentV2
 export struct ExamSubjectPage {
-  // 三级导航：Exam 域自持子栈
-  @Provider('examStack') examStack: NavPathStack = new NavPathStack()
-
-  // 页面所有状态都在 ViewModel 上（@Local 持有实例）
+  @Consumer('pageStack') pageStack: NavPathStack = new NavPathStack()
   @Local viewModel: SubjectViewModel = new SubjectViewModel()
-
-  // 断点（只读）：sm 栈式，md / lg 分栏
   @Local bp: BreakpointState = BreakpointSystem.getState()
 
-  // 分栏时左栏高亮的科目（即右栏正在显示的科目）
-  @Local selectedName: string = ''
-
-  // 进入页面时触发首屏数据加载（View 只负责触发，业务在 ViewModel 内完成）
   aboutToAppear(): void {
-    this.viewModel.loadCategories()
+    this.viewModel.loadPapers()
   }
 
-  // 科目加载完成、或从 sm 切到 md / lg 时：右栏不能空着，默认显示第一个科目
-  @Monitor('viewModel.categories', 'bp.current')
-  onLayoutChanged(): void {
-    this.ensureDetail()
+  private openPaper(paper: PaperInfo): void {
+    this.pageStack.pushPathByName(RouteConstants.EXAM_DETAIL, paper.id)
   }
 
-  private isSplit(): boolean {
-    return this.bp.current !== Breakpoints.SM
+  private levelText(paper: PaperInfo): string {
+    return paper.levelName !== '' ? paper.levelName : paper.categoryName
   }
 
-  private ensureDetail(): void {
-    if (!this.isSplit() || this.viewModel.categories.length === 0) {
-      return
-    }
-    if (this.selectedName === '') {
-      this.selectedName = this.viewModel.categories[0].categoryName
-    }
-    if (this.examStack.size() === 0) {
-      this.examStack.pushPathByName(RouteConstants.EXAM_LIST, this.selectedName)
-    }
+  private actionText(paper: PaperInfo): string {
+    return paper.attemptCount > 0 ? '再练一次' : '开始练习'
   }
 
-  // 打开科目：分栏时右栏原地替换（不叠页），栈式时压栈（可返回）
-  private openSubject(name: string): void {
-    this.selectedName = name
-    if (this.isSplit()) {
-      this.examStack.replacePathByName(RouteConstants.EXAM_LIST, name)
-    } else {
-      this.examStack.pushPathByName(RouteConstants.EXAM_LIST, name)
-    }
-  }
-
-  /**
-   * 科目图标映射（协作卡 C 要求，写在页面私有方法）：
-   * HarmonyOS→subject_01、ArkTS 语言→subject_02、ArkUI 界面开发→subject_03、
-   * Stage 模型→subject_04、网络与数据→subject_05，其余→subject_01
-   */
-  private subjectIcon(name: string): ResourceStr {
-    if (name === 'ArkTS 语言') {
-      return $r('app.media.subject_02')
-    }
-    if (name === 'ArkUI 界面开发') {
-      return $r('app.media.subject_03')
-    }
-    if (name === 'Stage 模型') {
-      return $r('app.media.subject_04')
-    }
-    if (name === '网络与数据') {
-      return $r('app.media.subject_05')
-    }
-    return $r('app.media.subject_01')
-  }
-
-  // sm：标题栏 + 两列科目网格（8-4 原样）
   @Builder
-  subjectGrid() {
-    Column() {
-      // ===== 顶部：大标题态 TitleBar（无返回）+ 副标题（按 P04 画板文案） =====
-      TitleBar({ title: '刷题', showBack: false })
-
-      Text('选择认证科目，进入后挑一套试卷开始模拟')
-        .fontSize(Typography.BODY_SMALL)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
-        .padding({ left: 16, right: 16 })
-        .margin({ top: 4, bottom: 16 })
-
-      // ===== 科目网格：两列等宽，格子用 SubjectTile =====
-      Grid() {
-        ForEach(this.viewModel.categories, (group: CategoryGroup) => {
-          GridItem() {
-            SubjectTile({
-              name: group.categoryName,
-              paperCount: group.count,
-              icon: this.subjectIcon(group.categoryName),
-              onTap: () => {
-                // 域内跳转：栈式压栈，底部 Tab 仍然可见
-                this.openSubject(group.categoryName)
-              }
-            })
-          }
-        }, (group: CategoryGroup) => group.categoryName)
-      }
-      .columnsTemplate('1fr 1fr')
-      .rowsGap(12)
-      .columnsGap(12)
-      .width('100%')
-      .layoutWeight(1)
-      .scrollBar(BarState.Off)
-      .padding({ left: 16, right: 16, bottom: 16 })
-    }
-    .width('100%')
-    .height('100%')
-    .alignItems(HorizontalAlign.Start)
-    .backgroundColor($r('app.color.bg_page'))
-  }
-
-  // md / lg 左栏的一行科目：配图 + 名称/套数 + 箭头，选中行浅蓝底
-  @Builder
-  subjectRow(group: CategoryGroup) {
-    Row({ space: 12 }) {
-      Image(this.subjectIcon(group.categoryName))
-        .width(40)
-        .height(40)
-        .borderRadius(10)
-        .objectFit(ImageFit.Cover)
-      Column({ space: 2 }) {
-        Text(group.categoryName)
-          .fontSize(Typography.BODY)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(group.categoryName === this.selectedName
-            ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(`共 ${group.count} 套`)
-          .fontSize(Typography.CAPTION)
-          .fontColor($r('app.color.text_secondary'))
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      Image($r('app.media.ic_right'))
-        .width(18)
-        .height(18)
-        .fillColor(group.categoryName === this.selectedName
-          ? $r('app.color.brand_primary') : $r('app.color.text_tertiary'))
-    }
-    .width('100%')
-    .padding(12)
-    .borderRadius($r('app.float.radius_md'))
-    .backgroundColor(group.categoryName === this.selectedName
-      ? $r('app.color.brand_primary_soft') : $r('app.color.bg_card'))
-    .onClick(() => {
-      this.openSubject(group.categoryName)
-    })
-  }
-
-  // md / lg 左栏：大标题 + 副题 + 科目列表
-  @Builder
-  subjectList() {
-    Column({ space: 8 }) {
-      Text('刷题')
-        .fontSize(Typography.DISPLAY)
-        .fontWeight(FontWeight.Bold)
+  searchBox() {
+    Row({ space: 8 }) {
+      Image($r('app.media.ic_search'))
+        .width(19)
+        .height(19)
+        .fillColor($r('app.color.text_tertiary'))
+      TextInput({ text: this.viewModel.query, placeholder: '搜索试卷名称' })
+        .layoutWeight(1)
+        .height(46)
+        .fontSize(13)
         .fontColor($r('app.color.text_primary'))
-        .lineHeight(32)
-      Text('选择认证科目')
-        .fontSize(Typography.BODY_SMALL)
-        .fontColor($r('app.color.text_secondary'))
-        .lineHeight(20)
-      List({ space: 8 }) {
-        ForEach(this.viewModel.categories, (group: CategoryGroup) => {
-          ListItem() {
-            this.subjectRow(group)
+        .placeholderColor($r('app.color.text_tertiary'))
+        .backgroundColor(Color.Transparent)
+        .padding(0)
+        .onChange((value: string) => {
+          this.viewModel.setQuery(value)
+        })
+      if (this.viewModel.query.length > 0) {
+        Image($r('app.media.ic_xcircle'))
+          .width(18)
+          .height(18)
+          .fillColor($r('app.color.text_tertiary'))
+          .onClick(() => {
+            this.viewModel.setQuery('')
+          })
+      }
+    }
+    .width('100%')
+    .height(50)
+    .padding({ left: 14, right: 12 })
+    .borderRadius(16)
+    .backgroundColor($r('app.color.bg_card'))
+  }
+
+  @Builder
+  levelChip(label: string, active: boolean) {
+    Text(label)
+      .fontSize(12)
+      .fontWeight(active ? FontWeight.Medium : FontWeight.Regular)
+      .fontColor(active ? Color.White : $r('app.color.text_secondary'))
+      .padding({ left: 15, right: 15, top: 8, bottom: 8 })
+      .borderRadius(20)
+      .backgroundColor(active ? $r('app.color.brand_primary_pressed') : $r('app.color.bg_card'))
+      .onClick(() => {
+        this.viewModel.setLevel(active ? '' : label)
+      })
+  }
+
+  @Builder
+  levelsRow() {
+    Scroll() {
+      Row({ space: 8 }) {
+        this.levelChip('全部', this.viewModel.selectedLevel === '')
+        ForEach(this.viewModel.levels, (level: string) => {
+          this.levelChip(level, this.viewModel.selectedLevel === level)
+        }, (level: string) => level)
+      }
+    }
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Off)
+    .width('100%')
+  }
+
+  @Builder
+  metaChip(text: string) {
+    Text(text)
+      .fontSize(10)
+      .fontColor($r('app.color.text_secondary'))
+      .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+      .borderRadius(6)
+      .backgroundColor('#F4F7FC')
+  }
+
+  @Builder
+  paperCard(paper: PaperInfo) {
+    Column() {
+      Row({ space: 13 }) {
+        Column() {
+          Image($r('app.media.ic_book'))
+            .width(23)
+            .height(23)
+            .fillColor(Color.White)
+        }
+        .width(46)
+        .height(46)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(15)
+        .linearGradient({ angle: 135, colors: [['#7FA6FF', 0], ['#3F6FE8', 1]] })
+
+        Column({ space: 4 }) {
+          Row({ space: 6 }) {
+            Text(paper.paperName)
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+            if (this.levelText(paper) !== '') {
+              Text(this.levelText(paper))
+                .fontSize(9)
+                .fontColor($r('app.color.brand_primary_pressed'))
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                .borderRadius(6)
+                .backgroundColor($r('app.color.brand_primary_soft'))
+            }
           }
-        }, (group: CategoryGroup) => `${group.categoryName}_${group.categoryName === this.selectedName}`)
+          .width('100%')
+
+          if (paper.categoryName.length > 0) {
+            Text(`${paper.categoryName} · ${paper.questionCount} 道练习题`)
+              .fontSize(11)
+              .fontColor($r('app.color.text_tertiary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .width('100%')
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+
+      Row({ space: 6 }) {
+        this.metaChip(`${paper.questionCount} 题`)
+        this.metaChip(`${paper.duration} 分钟`)
+        this.metaChip(`${paper.passScore} 分及格`)
+      }
+      .width('100%')
+      .margin({ top: 10 })
+
+      Divider()
+        .strokeWidth(1)
+        .color('#CCE9EEF5')
+        .margin({ top: 12, bottom: 10 })
+
+      Row() {
+        if (paper.bestScore > 0) {
+          Image($r('app.media.ic_award'))
+            .width(15)
+            .height(15)
+            .fillColor($r('app.color.accent_orange'))
+          Text(`最高 ${paper.bestScore} 分`)
+            .fontSize(11)
+            .fontColor($r('app.color.text_secondary'))
+            .margin({ left: 4 })
+        } else {
+          Text('还没有练习记录')
+            .fontSize(11)
+            .fontColor($r('app.color.text_tertiary'))
+        }
+        Blank()
+        Text(this.actionText(paper))
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Color.White)
+          .padding({ left: 15, right: 15, top: 8, bottom: 8 })
+          .borderRadius(10)
+          .backgroundColor($r('app.color.brand_primary'))
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding(17)
+    .borderRadius(20)
+    .backgroundColor($r('app.color.bg_card'))
+    .border({ width: 1, color: '#66E9EEF5' })
+    .shadow({ radius: 10, color: '#0A274C8A', offsetY: 2 })
+    .onClick(() => {
+      this.openPaper(paper)
+    })
+  }
+
+  @Builder
+  paperList() {
+    List({ space: 12 }) {
+      ForEach(this.viewModel.filteredPapers(), (paper: PaperInfo) => {
+        ListItem() {
+          this.paperCard(paper)
+        }
+      }, (paper: PaperInfo) => paper.id)
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+
+  @Builder
+  stateArea() {
+    if (this.viewModel.loading && this.viewModel.papers.length === 0) {
+      Column() {
+        LoadingProgress()
+          .width(30)
+          .height(30)
+          .color($r('app.color.brand_primary'))
+        Text('正在同步题库…')
+          .fontSize(12)
+          .fontColor($r('app.color.text_tertiary'))
+          .margin({ top: 8 })
       }
       .width('100%')
       .layoutWeight(1)
-      .scrollBar(BarState.Off)
-      .margin({ top: 4 })
+      .justifyContent(FlexAlign.Center)
+    } else if (this.viewModel.errorMessage !== '' && this.viewModel.papers.length === 0) {
+      Column({ space: 8 }) {
+        Text('加载失败')
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+        Text(this.viewModel.errorMessage)
+          .fontSize(12)
+          .fontColor($r('app.color.text_tertiary'))
+          .textAlign(TextAlign.Center)
+        Button('重新加载')
+          .height(40)
+          .fontSize(13)
+          .fontColor($r('app.color.brand_primary_pressed'))
+          .backgroundColor($r('app.color.brand_primary_soft'))
+          .margin({ top: 8 })
+          .onClick(() => {
+            this.viewModel.loadPapers()
+          })
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.Center)
+    } else if (this.viewModel.filteredPapers().length === 0) {
+      Column({ space: 6 }) {
+        Text(this.viewModel.query.length > 0 ? '没有找到相关试卷' : '暂无试卷')
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+        Text(this.viewModel.query.length > 0 ? '换个关键词或切换难度再试试' : '等待服务端发布新的练习试卷')
+          .fontSize(12)
+          .fontColor($r('app.color.text_tertiary'))
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.Center)
+    } else {
+      this.paperList()
     }
-    .width('100%')
-    .height('100%')
-    .alignItems(HorizontalAlign.Start)
-    .padding({
-      left: this.bp.pick(16, 16, 20),
-      right: this.bp.pick(16, 16, 20),
-      top: this.bp.pick(8, 8, 16),
-      bottom: 16
-    })
-    .backgroundColor($r('app.color.bg_page'))
   }
 
   build() {
-    Navigation(this.examStack) {
-      // 结构随断点切换：sm 两列网格 / md lg 左栏科目列表
-      if (this.isSplit()) {
-        this.subjectList()
-      } else {
-        this.subjectGrid()
+    Column({ space: 14 }) {
+      Column({ space: 2 }) {
+        Text('题库')
+          .fontSize(21)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+        Text(`${this.viewModel.papers.length} 套试卷 · 联网同步考试记录`)
+          .fontSize(12)
+          .fontColor($r('app.color.text_tertiary'))
       }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      .padding({ top: 8 })
+
+      this.searchBox()
+      if (this.viewModel.levels.length > 1) {
+        this.levelsRow()
+      }
+      this.stateArea()
     }
-    .hideTitleBar(true)
-    // 一多核心：同一个 Navigation，sm 栈式（科目页 → 考卷页），md / lg 分栏（左科目、右考卷）
-    .mode(this.isSplit() ? NavigationMode.Split : NavigationMode.Stack)
-    .navBarWidth(this.bp.pick(280, 280, 320))
+    .width('100%')
+    .height('100%')
+    .padding({ left: this.bp.pick(20, 24, 32), right: this.bp.pick(20, 24, 32), bottom: 12 })
+    .alignItems(HorizontalAlign.Start)
+    .linearGradient({
+      angle: 180,
+      colors: [['#F7FAFF', 0], ['#F5F7FA', 0.55], ['#F9FBFF', 1]]
+    })
   }
 }

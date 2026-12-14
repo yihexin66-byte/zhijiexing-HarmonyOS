@@ -9,7 +9,7 @@ interface CardPaperItem {
 @ComponentV2
 struct RecommendListCard {
   // 变量名与提供方发送的数据字段保持一致
-  @Local title: string = '智题通 · 推荐试卷'
+  @Local title: string = '智解星 · 推荐试卷'
   @Local detail: string = '正在加载推荐试卷'
   @Local badge: string = '加载中'
   @Local papers: CardPaperItem[] = []
@@ -129,7 +129,7 @@ struct RecommendListCard {
           })
         }, (paper: CardPaperItem) => paper.paperId)
       } else {
-        // 未登录、加载中、失败、无试卷：头部已显示状态，这里补充说明与“打开智题通”
+        // 未登录、加载中、失败、无试卷：头部已显示状态，这里补充说明与“打开智解星”
         if (!this.isTall()) {
           Text(this.detail)
             .fontSize(11)
@@ -138,7 +138,7 @@ struct RecommendListCard {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         Blank()
-        Button('打开智题通')
+        Button('打开智解星')
           .width('100%')
           .height(32)
           .fontSize(12)

@@ -9,9 +9,14 @@ export { MOCK_RESULT } from './src/main/ets/mock/MockResultData';
 export { OptionItem, QuestionItem, PaperInfo, AnswerItem, ExamResult } from './src/main/ets/models/QuestionModel';
 // 状态模型
 export { FontSetting, FONT_LEVELS, FontLevel } from './src/main/ets/models/FontSetting';
+export { StudyPreferences, DAILY_GOAL_OPTIONS, DIRECTION_OPTIONS } from './src/main/ets/models/StudyPreferences';
+export { KnowledgeProgress } from './src/main/ets/models/KnowledgeProgress';
+export { SavedQuestion, SavedQuestionStore } from './src/main/ets/models/SavedQuestionStore';
+export { KnowledgeSection, KnowledgePoint, KNOWLEDGE_POINTS, knowledgeById } from './src/main/ets/data/KnowledgeData';
 export { BackgroundMonitor } from './src/main/ets/models/BackgroundMonitor';
 export { CategoryGroup, getRandomPapers, groupByCategory, filterByCategory } from './src/main/ets/utils/PaperUtils';
 export { formatDuration, formatCountdown } from './src/main/ets/utils/TimeUtils';
+export { StudyDayPoint, StudyStatsSummary, computeStudyStats } from './src/main/ets/utils/StudyStats';
 export { questionTypeLabel, submitTypeLabel } from './src/main/ets/utils/ExamUtils';
 export { ValidationResult, ValidationUtil } from './src/main/ets/utils/ValidationUtil';
 // 断点系统（8-2）

@@ -378,7 +378,10 @@ export struct AnswerResultPage {
       }
       .width('100%')
       .height('100%')
-      .backgroundColor($r('app.color.bg_page'))
+      .linearGradient({
+        angle: 180,
+        colors: [['#F7FAFF', 0], ['#F5F7FA', 0.55], ['#F9FBFF', 1]]
+      })
     }
     .hideTitleBar(true)
     .onReady((context: NavDestinationContext) => {

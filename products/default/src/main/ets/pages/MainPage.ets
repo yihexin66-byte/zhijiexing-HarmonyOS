@@ -4,7 +4,7 @@
 // sm / md 保持底部导航且外观与 8-4 完全一致。断点只读，只用 bp.pick + if 切 @Builder。
 import { HomePage } from '@zhititong/home'
 import { ExamSubjectPage } from '@zhititong/exam'
-import { MinePage } from '@zhititong/mine'
+import { GrowthPage, MinePage } from '@zhititong/mine'
 import { BreakpointState, BreakpointSystem, Breakpoints, Logger, RouteConstants } from '@zhititong/common'
 import { CardEntryRequest, getCardEntryRequest } from '../entryability/CardEntry'
 
@@ -22,7 +22,8 @@ export struct MainPage {
   @Local currentIndex: number = 0
   private tabs: TabItem[] = [
     { title: '首页', icon: $r('app.media.ic_home') },
-    { title: '刷题', icon: $r('app.media.ic_book') },
+    { title: '题库', icon: $r('app.media.ic_book') },
+    { title: '成长', icon: $r('app.media.ic_growth') },
     { title: '我的', icon: $r('app.media.ic_user') }
   ]
 
@@ -72,14 +73,14 @@ export struct MainPage {
   // 自定义 TabBar：图标 24 + 文字；选中主色 12 号 Medium，未选三级文字色 10 号
   @Builder
   tabBarBuilder(index: number) {
-    Column({ space: 2 }) {
+    Column({ space: 3 }) {
       Image(this.tabs[index].icon)
-        .width(24)
-        .height(24)
+        .width(22)
+        .height(22)
         .fillColor(this.currentIndex === index
           ? $r('app.color.brand_primary') : $r('app.color.text_tertiary'))
       Text(this.tabs[index].title)
-        .fontSize(this.currentIndex === index ? 12 : 10)
+        .fontSize(10)
         .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Regular)
         .fontColor(this.currentIndex === index
           ? $r('app.color.brand_primary') : $r('app.color.text_tertiary'))
@@ -143,10 +144,14 @@ export struct MainPage {
           this.sideNav()
         }
 
-        // 二级导航：三个 Tab 之间的切换（lg 时底部栏高度置 0、去分割线，只留侧栏）
+        // 二级导航：四个 Tab 之间的切换（lg 时底部栏高度置 0、去分割线，只留侧栏）
         Tabs({ barPosition: BarPosition.End, controller: this.tabsController }) {
           TabContent() {
-            HomePage()
+            HomePage({
+              onGoBank: () => {
+                this.tabsController.changeIndex(1)
+              }
+            })
           }
           .tabBar(this.tabBarBuilder(0))
 
@@ -156,11 +161,20 @@ export struct MainPage {
           .tabBar(this.tabBarBuilder(1))
 
           TabContent() {
-            MinePage()
+            GrowthPage()
           }
           .tabBar(this.tabBarBuilder(2))
+
+          TabContent() {
+            MinePage({
+              onGoGrowth: () => {
+                this.tabsController.changeIndex(2)
+              }
+            })
+          }
+          .tabBar(this.tabBarBuilder(3))
         }
-        .scrollable(false)
+        .scrollable(true)
         // 一多写法①：数值随断点变（56/56/0；分割线 0.5/0.5/0）
         .barHeight(this.bp.pick(56, 56, 0))
         .barBackgroundColor($r('app.color.bg_secondary'))

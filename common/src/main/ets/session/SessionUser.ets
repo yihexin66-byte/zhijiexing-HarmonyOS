@@ -8,6 +8,8 @@ export class SessionUser {
   @Trace id: string = ''
   @Trace username: string = ''
   @Trace role: string = ''
+  @Trace displayName: string = ''
+  @Trace avatarPath: string = ''
   @Trace loggedIn: boolean = false
 }
 
@@ -16,4 +18,6 @@ export interface SessionUserData {
   id: string
   username: string
   role: string
+  displayName?: string
+  avatarPath?: string
 }

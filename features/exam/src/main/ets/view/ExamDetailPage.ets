@@ -24,6 +24,7 @@ import { ZtProgressBar } from '@zhititong/common'
 import { CountdownBadge } from '@zhititong/common'
 import { AnswerCardCell, CellState } from '@zhititong/common'
 import { BreakpointState, BreakpointSystem, Breakpoints } from '@zhititong/common'
+import { SavedQuestion, SavedQuestionStore } from '@zhititong/common'
 import { PersistenceV2, AppStorageV2 } from '@kit.ArkUI'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { ApplicationStateChangeCallback } from '@kit.AbilityKit'
@@ -68,6 +69,7 @@ export struct ExamDetailPage {
   // 全局字号设置：与"我的"页 connect 同一个 key、同一个实例
   // 仅题干与选项消费该偏移量；倒计时、按钮、进度、答题卡等保持固定字号
   @Local font: FontSetting = PersistenceV2.connect(FontSetting, StateKeys.FONT_SETTING, () => new FontSetting())!
+  @Local savedStore: SavedQuestionStore = PersistenceV2.connect(SavedQuestionStore, StateKeys.SAVED_QUESTIONS, () => new SavedQuestionStore())!
 
   // 切后台监视器：与 EntryAbility connect 同一个 key、同一个实例
   @Local monitor: BackgroundMonitor = AppStorageV2.connect(BackgroundMonitor, StateKeys.BACKGROUND_MONITOR,
@@ -397,8 +399,28 @@ export struct ExamDetailPage {
     .borderColor($r('app.color.line_divider'))
     .borderStyle(BorderStyle.Solid)
     .onClick(() => {
-      // 事件只转发：状态翻转与上报在 ViewModel
+      // 事件只转发：状态翻转与上报在 ViewModel；收藏快照同步落本地
+      const wasFlagged: boolean = this.viewModel.isCurrentFlagged()
       this.viewModel.toggleFlag()
+      if (this.viewModel.questions.length > 0) {
+        const question: QuestionItem = this.viewModel.questions[this.viewModel.currentIndex]
+        if (wasFlagged) {
+          this.savedStore.removeFavorite(question.id)
+        } else {
+          const snapshot: SavedQuestion = {
+            questionId: question.id,
+            paperName: this.viewModel.paperName,
+            type: question.type,
+            content: question.content,
+            options: question.options,
+            correctAnswer: '',
+            userAnswer: this.viewModel.answerOf(question.id),
+            analysis: '',
+            savedAt: Date.now()
+          }
+          this.savedStore.addFavorite(snapshot)
+        }
+      }
     })
   }
 

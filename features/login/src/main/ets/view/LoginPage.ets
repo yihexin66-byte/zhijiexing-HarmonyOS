@@ -96,7 +96,7 @@ export struct LoginPage {
       .objectFit(ImageFit.Cover)
       .margin({ top: this.bp.pick(96, 0, 0) })
 
-    Text('智题通')
+    Text('智解星')
       .fontSize(this.bp.pick(Typography.DISPLAY, Typography.DISPLAY, 32))
       .fontWeight(FontWeight.Bold)
       .fontColor($r('app.color.text_primary'))

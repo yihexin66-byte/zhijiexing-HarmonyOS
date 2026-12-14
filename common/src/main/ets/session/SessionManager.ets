@@ -91,6 +91,8 @@ export class SessionManager {
       user.id = saved.id
       user.username = saved.username
       user.role = saved.role
+      user.displayName = saved.displayName !== undefined && saved.displayName !== '' ? saved.displayName : saved.username
+      user.avatarPath = saved.avatarPath ?? ''
       user.loggedIn = true
       logger.info(`已恢复上次会话：${saved.username}`)
     } catch (e) {
@@ -105,12 +107,44 @@ export class SessionManager {
     user.id = data.id
     user.username = data.username
     user.role = data.role
+    user.displayName = data.displayName !== undefined && data.displayName !== '' ? data.displayName : data.username
+    user.avatarPath = data.avatarPath ?? ''
     user.loggedIn = true
     await PreferencesUtil.putString(
       SessionManager.PREF_NAME, SessionManager.KEY_TOKEN, token)
     await PreferencesUtil.putString(
       SessionManager.PREF_NAME, SessionManager.KEY_USER, JSON.stringify(data))
     SessionManager.syncFormSession(token)
+  }
+
+  /** 保存当前用户的昵称资料（本地展示名，不改变登录账号） */
+  static async updateDisplayName(displayName: string): Promise<void> {
+    const user = SessionManager.getUser()
+    const trimmed: string = displayName.trim()
+    if (trimmed === '') {
+      return
+    }
+    user.displayName = trimmed
+    await SessionManager.persistProfile()
+  }
+
+  /** 保存头像沙箱路径，跟随当前会话落盘 */
+  static async updateAvatar(path: string): Promise<void> {
+    SessionManager.getUser().avatarPath = path
+    await SessionManager.persistProfile()
+  }
+
+  private static async persistProfile(): Promise<void> {
+    const user = SessionManager.getUser()
+    const data: SessionUserData = {
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      displayName: user.displayName,
+      avatarPath: user.avatarPath
+    }
+    await PreferencesUtil.putString(
+      SessionManager.PREF_NAME, SessionManager.KEY_USER, JSON.stringify(data))
   }
 
   /** 登出：内存与运行态立即清空，磁盘异步清理（失败仅记日志，不阻塞 UI） */
@@ -120,6 +154,8 @@ export class SessionManager {
     user.id = ''
     user.username = ''
     user.role = ''
+    user.displayName = ''
+    user.avatarPath = ''
     user.loggedIn = false
     SessionManager.syncFormSession('')
     PreferencesUtil.clear(SessionManager.PREF_NAME)

@@ -2,7 +2,7 @@
 @ComponentV2
 struct Recommend_cardCard {
   // 变量名与提供方发送的数据字段保持一致
-  @Local title: string = '智题通 · 推荐试卷'
+  @Local title: string = '智解星 · 推荐试卷'
   @Local detail: string = '正在加载推荐试卷'
   @Local badge: string = '加载中'
   @Local paperId: string = ''

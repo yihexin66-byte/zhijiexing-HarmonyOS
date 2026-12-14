@@ -15,6 +15,30 @@
       "data": {
         "description": "我的证书（我的域）"
       }
+    },
+    {
+      "name": "Settings",
+      "pageSourceFile": "src/main/ets/view/SettingsPage.ets",
+      "buildFunction": "SettingsPageBuilder",
+      "data": {
+        "description": "学习设置（我的域）"
+      }
+    },
+    {
+      "name": "WrongBook",
+      "pageSourceFile": "src/main/ets/view/WrongBookPage.ets",
+      "buildFunction": "WrongBookPageBuilder",
+      "data": {
+        "description": "错题本"
+      }
+    },
+    {
+      "name": "Bookmarks",
+      "pageSourceFile": "src/main/ets/view/BookmarksPage.ets",
+      "buildFunction": "BookmarksPageBuilder",
+      "data": {
+        "description": "我的收藏"
+      }
     }
   ]
 }

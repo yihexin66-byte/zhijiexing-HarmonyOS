@@ -15,6 +15,7 @@
 import { BaseViewModel } from '@zhititong/common'
 import { Result } from '@zhititong/common'
 import { Logger } from '@zhititong/common'
+import { ExamService, AttemptPage, CertificateItem, StudyStatsSummary, computeStudyStats } from '@zhititong/common'
 import { MineUserModel } from '../model/MineUserModel'
 
 @ObservedV2
@@ -22,9 +23,58 @@ export class MineViewModel extends BaseViewModel {
   // 用户信息（Mock 占位，项目 6 换真实接口后此字段直接更新）
   @Trace user: MineUserModel = new MineUserModel('', '')
 
-  constructor() {
+  // 我的页概览：统计卡与今日目标
+  @Trace todayMinutes: number = 0
+  @Trace totalMinutes: number = 0
+  @Trace attemptCount: number = 0
+  @Trace passedCount: number = 0
+  @Trace certificateCount: number = 0
+  @Trace dailyGoal: number = 60
+
+  private examService: ExamService
+
+  constructor(examService: ExamService = new ExamService()) {
     super()
     this.logger = new Logger('[MineViewModel]')
+    this.examService = examService
+  }
+
+  /** 个人页概览：失败时保持默认 0，不阻断用户资料展示 */
+  async loadOverview(): Promise<void> {
+    try {
+      const page: AttemptPage = await this.examService.getAttempts(1, 50)
+      const certificates: CertificateItem[] = await this.examService.getCertificates()
+      const summary: StudyStatsSummary = computeStudyStats(page.records)
+      this.todayMinutes = summary.todayMinutes
+      this.totalMinutes = summary.totalMinutes
+      this.attemptCount = page.records.length
+      this.certificateCount = certificates.length
+
+      let passed: number = 0
+      for (let i = 0; i < page.records.length; i++) {
+        if (page.records[i].passed) {
+          passed++
+        }
+      }
+      this.passedCount = passed
+    } catch (e) {
+      this.logger.warn(`个人页概览加载失败：${(e as Error).message}`)
+    }
+  }
+
+  goalProgress(): number {
+    if (this.dailyGoal <= 0) {
+      return 0
+    }
+    return Math.min(1, this.todayMinutes / this.dailyGoal)
+  }
+
+  totalHoursText(): string {
+    const hours: number = this.totalMinutes / 60
+    if (hours >= 10) {
+      return `${Math.floor(hours)}h`
+    }
+    return `${Math.floor(hours * 10) / 10}h`
   }
 
   /**
